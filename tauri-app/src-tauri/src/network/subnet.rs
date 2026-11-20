@@ -65,19 +65,30 @@ fn get_wireless_ssid_uncached() -> Result<Option<String>, String> {
     // Win11 位置服务关闭时 netsh wlan 报位置权限错误（实测退出码 1 且带
     // 中文提示），必须在退出码检查之前识别，否则被"退出码非 0"分支吞掉
     if stdout.contains("位置权限") || stdout.to_lowercase().contains("location permission") {
-        // 免定位兜底，按优先级：NLA COM（实时连接状态）→ WLAN 事件日志（最近事件推断）。
-        // 2026-11-18 本机实测：netsh 被拒的同一台机器上两者均给出真实 SSID；
-        // NLA 反映实时状态无事件日志的陈旧读数缺陷，故优先。
-        // NLA COM 依赖 windows crate（定义处 cfg(windows)）；安卓交叉编译时跳过，
-        // 该分支本就只在 netsh 输出含位置权限提示（Windows 行为）时可达。
+        // 免定位兜底，按优先级：WlanQueryInterface 直调（实时真 SSID）→ WLAN
+        // 事件日志（最近 8001 事件的真 SSID）→ NLA COM（实时，但值是连接名）。
+        // NLA 网络名不是 SSID：同 SSID 网络实例变化后 Windows 会加序号后缀
+        // （2026-11-20 实测：SSID "Realme GT 8 Pro" 广播正常、事件日志 8001
+        // 同名，NLA 却报 "Realme GT 8 Pro 105"，就寝守则按全等匹配放行名单
+        // 永远判不中，连着放行网络仍被反复要求切换）——所以 NLA 降到事件
+        // 日志之后。直调返回 dot11Ssid 真值且不受扫描管控约束（本机位置
+        // 服务关闭实测 qrc=5 被拒，自动降级，零成本），事件日志的 SSID 来自
+        // 8001 连接成功事件（真广播值，8003 断开同步反映未连接），代价是
+        // 最近事件推断而非实时。
+        // 直调与 NLA 均依赖 windows crate（定义处 cfg(windows)）；安卓交叉
+        // 编译时跳过，该分支本就只在 netsh 输出含位置权限提示时可达。
         #[cfg(target_os = "windows")]
-        if let Ok(v) = ssid_from_nla() {
+        if let Ok(v) = ssid_from_wlan_query_interface() {
             return Ok(v);
         }
         return match ssid_from_wlan_eventlog() {
             Ok(v) => Ok(v),
             Err(reason) => {
-                warn_ssid_query_failed(&format!("系统位置服务未开启，NLA 与事件日志兜底均不可用（{reason}）"));
+                #[cfg(target_os = "windows")]
+                if let Ok(v) = ssid_from_nla() {
+                    return Ok(v);
+                }
+                warn_ssid_query_failed(&format!("系统位置服务未开启，直调/事件日志/NLA 兜底均不可用（{reason}）"));
                 Ok(None)
             }
         };
@@ -198,7 +209,78 @@ fn ssid_from_nla() -> Result<Option<String>, String> {
     }
 }
 
-/// Win11 关位置服务时 netsh 拿不到 SSID 的最后兜底：查 WLAN-AutoConfig 操作日志的
+/// 免定位兜底（第一优先）：WlanQueryInterface 直调读当前连接的真实 SSID。
+///
+/// dot11Ssid 是热点广播的真实 SSID。注意位置隐私管控在不同版本上覆盖面
+/// 不一（本机 Win11 位置服务关闭实测返回 ERROR_ACCESS_DENIED，与
+/// WlanGetAvailableNetworkList 同被拦；微软文档仅点名后者）——被拒时返回
+/// Err 自动降级到事件日志兜底。接口均未连接返回 Ok(None)（实时状态）。
+#[cfg(target_os = "windows")]
+fn ssid_from_wlan_query_interface() -> Result<Option<String>, String> {
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::NetworkManagement::WiFi::{
+        WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WlanQueryInterface,
+        WLAN_CONNECTION_ATTRIBUTES, WLAN_INTERFACE_INFO_LIST,
+    };
+
+    unsafe {
+        let mut negotiated: u32 = 0;
+        let mut handle = HANDLE::default();
+        let rc = WlanOpenHandle(2, None, &mut negotiated, &mut handle);
+        if rc != 0 {
+            return Err(format!("WlanOpenHandle: {rc}"));
+        }
+        let mut if_list: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
+        // 拿到接口后逐分支算完再统一释放，保证 close/free 一定执行
+        let outcome: Result<Option<String>, String> = {
+            let rc = WlanEnumInterfaces(handle, None, &mut if_list);
+            if rc != 0 {
+                Err(format!("WlanEnumInterfaces: {rc}"))
+            } else if (*if_list).dwNumberOfItems == 0 {
+                Ok(None)
+            } else {
+                let mut found: Option<String> = None;
+                for i in 0..(*if_list).dwNumberOfItems {
+                    let guid = (*if_list).InterfaceInfo[i as usize].InterfaceGuid;
+                    let mut data_size: u32 = 0;
+                    let mut data: *mut std::ffi::c_void = std::ptr::null_mut();
+                    // 未连接的接口返回非 0：查下一个
+                    let qrc = WlanQueryInterface(
+                        handle,
+                        &guid,
+                        windows::Win32::NetworkManagement::WiFi::wlan_intf_opcode_current_connection,
+                        None,
+                        &mut data_size,
+                        &mut data,
+                        None,
+                    );
+                    if qrc != 0 || data.is_null() {
+                        continue;
+                    }
+                    let attrs = data.cast::<WLAN_CONNECTION_ATTRIBUTES>();
+                    let len = (*attrs).wlanAssociationAttributes.dot11Ssid.uSSIDLength as usize;
+                    if len > 0 && len <= (*attrs).wlanAssociationAttributes.dot11Ssid.ucSSID.len() {
+                        let bytes = (*attrs).wlanAssociationAttributes.dot11Ssid.ucSSID;
+                        found = Some(String::from_utf8_lossy(&bytes[..len]).into_owned());
+                    }
+                    WlanFreeMemory(data);
+                    if found.is_some() {
+                        break;
+                    }
+                }
+                Ok(found)
+            }
+        };
+        if !if_list.is_null() {
+            WlanFreeMemory(if_list.cast());
+        }
+        WlanCloseHandle(handle, None);
+        outcome
+    }
+}
+
+/// Win11 关位置服务时 netsh 拿不到 SSID 的兜底（NLA 之前——NLA 名可能带
+/// 实例序号后缀）：查 WLAN-AutoConfig 操作日志的
 /// 最近一次 8001（连接成功）/8003（断开）——事件日志不经过位置权限检查。
 /// 8001 → 当前 SSID；8003 → None（未连接）；日志被清空/解析失败 → Err。
 /// 局限：结论来自最近一次连接/断开事件，日志通道被禁期间的状态变化无从感知。

@@ -1333,21 +1333,38 @@ fn run_register_boot_task(config_b64: &str, logs: &mut Vec<String>) -> HelperRes
         return fail(format!("创建核心配置目录失败: {} - {e}", dir.display()), logs);
     }
 
-    // 先收紧 ACL 再写文件：目录去继承（含 /T 清理既有文件残留的 Users 继承 ACE
-    // ——机器作用域 DPAPI 任何本机用户可解密，等价明文），仅 SYSTEM 与
-    // Administrators 完全控制；目录带 (OI)(CI)，之后写入的文件自动继承同一收口。
-    let acl_output = crate::network::discovery::new_command("icacls")
+    // 先收紧 ACL 再写文件。分两步：目录自身（去继承+显式 grant）失败即整体
+    // 失败——含密码密文的新配置会落在这个目录下，这是安全边界；既有文件清理
+    // （/T 去掉历史版本留下的 Users 继承 ACE）只降级为日志：core-config.json
+    // 稍后原子重写并单独设 ACL，其余文件不含凭据，单个文件 ACL 异常不该阻断
+    // 凭据跟随（2026-11-20 实测：core.log 遗留 DACL 拒绝 Administrators，/T
+    // 单文件失败被升级为整体失败，导致每次保存配置都卡死）。
+    let dir_acl = crate::network::discovery::new_command("icacls")
         .arg(dir.as_os_str())
-        .args(["/inheritance:r", "/T", "/grant:r", "SYSTEM:(OI)(CI)F", "/grant:r", "Administrators:(OI)(CI)F"])
+        .args(["/inheritance:r", "/grant:r", "SYSTEM:(OI)(CI)F", "/grant:r", "Administrators:(OI)(CI)F"])
         .output();
-    match acl_output {
-        Ok(o) if o.status.success() => logs.push("helper: 核心目录 ACL 已收紧（SYSTEM+Administrators，含既有文件）".to_string()),
+    match dir_acl {
+        Ok(o) if o.status.success() => logs.push("helper: 核心目录 ACL 已收紧（SYSTEM+Administrators）".to_string()),
         Ok(o) => {
             let detail = crate::platform::console_output::decode_console_bytes(&o.stderr);
-            // ACL 失败即整体失败：配置含密码密文，不能留在默认继承权限下
             return fail(format!("收紧核心目录 ACL 失败: {}", detail.trim()), logs);
         }
         Err(e) => return fail(format!("icacls 执行失败: {e}"), logs),
+    }
+    let tree_acl = crate::network::discovery::new_command("icacls")
+        .arg(dir.as_os_str())
+        .args(["/inheritance:r", "/T", "/grant:r", "SYSTEM:(OI)(CI)F", "/grant:r", "Administrators:(OI)(CI)F"])
+        .output();
+    match tree_acl {
+        Ok(o) if o.status.success() => logs.push("helper: 核心目录既有文件 ACL 已统一（SYSTEM+Administrators）".to_string()),
+        Ok(o) => {
+            let detail = crate::platform::console_output::decode_console_bytes(&o.stderr);
+            logs.push(format!(
+                "helper: 核心目录既有文件 ACL 清理部分失败（不影响本次凭据更新）: {}",
+                detail.trim()
+            ));
+        }
+        Err(e) => logs.push(format!("helper: 既有文件 ACL 清理未执行: {e}")),
     }
 
     // 原子写：tmp 同目录 rename，避免 core 读到半截配置
