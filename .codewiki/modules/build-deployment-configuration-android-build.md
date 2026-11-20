@@ -40,7 +40,7 @@ flowchart TB
     end
 
     subgraph RUST["Rust 层 android/src-tauri"]
-        CARGO["Cargo.toml<br/>campus-login-android v2.4.3<br/>[profile.release] lto=fat/strip"]
+        CARGO["Cargo.toml<br/>campus-login-android v2.4.4<br/>[profile.release] lto=fat/strip"]
         BUILDRS["build.rs<br/>tauri_build::build()"]
         DEP_DESK["path 依赖: ../../tauri-app/src-tauri<br/>campus-login 协议核心"]
         DEP_PLUG["path 依赖: ../plugins/*<br/>三个手写插件 crate"]
@@ -84,7 +84,7 @@ flowchart TB
 
 | 文件 | 职责 |
 | --- | --- |
-| `android/frontend/package.json` | 包名 `campus-login-android-frontend` v2.4.3；脚本 `dev`（`vite --host`，真机局域网可访问）、`build`（`tsc --noEmit && vite build`，先全量类型检查再打包）、`typecheck`；`allowScripts` 仅放行 `esbuild@0.25.12` 的 postinstall |
+| `android/frontend/package.json` | 包名 `campus-login-android-frontend` v2.4.4；脚本 `dev`（`vite --host`，真机局域网可访问）、`build`（`tsc --noEmit && vite build`，先全量类型检查再打包）、`typecheck`；`allowScripts` 仅放行 `esbuild@0.25.12` 的 postinstall |
 | `android/frontend/tsconfig.json` | `strict` + `noUnusedLocals/Parameters` 全开；`baseUrl` + `paths` 别名 `@/* → ./src/*`；`jsx: react-jsx`；`noEmit: true`（类型检查由 `tsc --noEmit` 独立完成） |
 | `android/frontend/vite.config.ts` | `base: './'`（Tauri 用相对路径加载）；dev server 固定端口 **5174** + `strictPort`；`watch.ignored` 忽略 `.*.tmpdir` 原子保存临时目录（规避 Windows fs.watch EBUSY）；`minify: 'esbuild'`，`target: 'es2020'` |
 | `android/frontend/vite.mock.config.ts` | 浏览器内调试专用：在基础配置上追加 `tauri-mock-inject` 插件，把 `/tauri-mock.js` 以同步 `<script>` 注入 `<head>` 头部（先于 module 脚本执行，mock 住 `__TAURI_INTERNALS__`）；`#root` 约束 412px 居中模拟手机竖屏；端口 **5176**；`cacheDir` 外移到系统 TEMP 绕开杀软拦截 |
@@ -116,7 +116,7 @@ flowchart LR
 
 `Cargo.toml` 是安卓构建的 **workspace 根**（这是它最容易被误解的身份）：
 
-- **包坐标**：`campus-login-android` v2.4.3；`[lib]` 名为 `campus_login_android_lib`，`crate-type = ["cdylib", "rlib"]`——`cdylib` 产出供 JNI 加载的 `.so`，`rlib` 供 Rust 侧测试/链接。
+- **包坐标**：`campus-login-android` v2.4.4；`[lib]` 名为 `campus_login_android_lib`，`crate-type = ["cdylib", "rlib"]`——`cdylib` 产出供 JNI 加载的 `.so`，`rlib` 供 Rust 侧测试/链接。
 - **协议核心共享**：`campus-login = { path = "../../tauri-app/src-tauri" }`，注释明确「与桌面端单点共享」，未来收敛为 git 依赖 + tag。安卓端 backend 的各命令模块（见 [安卓后端 Tauri](android-backend-tauri.md)）依赖该 crate 的协议实现。
 - **插件依赖**：三个手写插件全部走 `path` 依赖——`tauri-plugin-campus-network-bind`、`tauri-plugin-campus-keystore`、`tauri-plugin-campus-monitor-service`，它们的 Rust 构建细节见 [Android 插件工程配置](build-deployment-configuration-android-plugins.md)。
 - **关键依赖选型**：`reqwest` 强制 `rustls-tls`（避免安卓 openssl 交叉编译问题）；`chrono` 关闭 default-features 只留 `clock`；`sha2` 用于 APK 下载完整性校验（与桌面端同算法，校验 `version.json` 的 `sha256_checksum`）；`libc` 的 `sched_setaffinity` 绑小核降功耗。

@@ -67,7 +67,7 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_releas
 | `tauri-app/src-tauri/tauri.conf.json` | Tauri 打包配置：版本、bundle 目标（NSIS）、`beforeBundleCommand`、资源清单 |
 | `tauri-app/src-tauri/Cargo.toml` | 桌面 Rust crate 元数据、多 target 依赖划分、release profile |
 | `tauri-app/src-tauri/build.rs` | 编译期构建脚本：注入 `APP_VERSION` 环境变量、生成 `externalBin` 占位 |
-| `tauri-app/package.json` / `tauri-app/frontend/package.json` | 桌面端版本号（npm 侧镜像，2.4.3） |
+| `tauri-app/package.json` / `tauri-app/frontend/package.json` | 桌面端版本号（npm 侧镜像，2.4.4） |
 | `android/src-tauri/Cargo.toml` | 安卓 crate 版本号、release profile（与桌面端的关系见下文） |
 
 ---
@@ -77,13 +77,13 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_releas
 ```mermaid
 flowchart TD
     subgraph 权威源["版本权威源"]
-        VJ["version.json<br/>version: v2.4.3<br/>notes: 发布说明文案"]
+        VJ["version.json<br/>version: v2.4.4<br/>notes: 发布说明文案"]
         TC["tauri.conf.json<br/>version: 2.4.3"]
     end
 
     subgraph 版本同步["版本号镜像（需人工保持一致）"]
-        CDT["tauri-app/src-tauri/Cargo.toml<br/>version = 2.4.3"]
-        CAD["android/src-tauri/Cargo.toml<br/>version = 2.4.3"]
+        CDT["tauri-app/src-tauri/Cargo.toml<br/>version = 2.4.4"]
+        CAD["android/src-tauri/Cargo.toml<br/>version = 2.4.4"]
         PJT["tauri-app/package.json<br/>+ frontend/package.json"]
         PJA["android/frontend/package.json"]
     end
@@ -117,12 +117,12 @@ flowchart TD
 
 | 位置 | 当前值 | 消费方 |
 | --- | --- | --- |
-| `version.json` → `version` | `v2.4.3` | 应用内更新检查流程（与服务端 VersionFile 比对）、发布说明文案载体 |
+| `version.json` → `version` | `v2.4.4` | 应用内更新检查流程（与服务端 VersionFile 比对）、发布说明文案载体 |
 | `tauri.conf.json` → `version` | `2.4.3` | Tauri 打包器（决定安装包版本、NSIS 产物命名）；同时是 `build.rs` 注入版本的来源 |
-| `tauri-app/src-tauri/Cargo.toml` → `version` | `2.4.3` | cargo 强制要求；与 `tauri.conf.json` 不一致时 `cargo build` 只告警 |
-| `android/src-tauri/Cargo.toml` → `version` | `2.4.3` | 安卓 crate 版本（cdylib .so） |
-| `tauri-app/package.json` / `tauri-app/frontend/package.json` | `2.4.3` | npm 侧版本标记 |
-| `android/frontend/package.json` | `2.4.3` | npm 侧版本标记 |
+| `tauri-app/src-tauri/Cargo.toml` → `version` | `2.4.4` | cargo 强制要求；与 `tauri.conf.json` 不一致时 `cargo build` 只告警 |
+| `android/src-tauri/Cargo.toml` → `version` | `2.4.4` | 安卓 crate 版本（cdylib .so） |
+| `tauri-app/package.json` / `tauri-app/frontend/package.json` | `2.4.4` | npm 侧版本标记 |
+| `android/frontend/package.json` | `2.4.4` | npm 侧版本标记 |
 
 ### 版本注入流程（build.rs）
 
@@ -163,7 +163,7 @@ sequenceDiagram
 
 ```json
 {
-  "version": "v2.4.3",
+  "version": "v2.4.4",
   "notes": "…（含下载渠道指引 + 本版本最重要变化的中文摘要）"
 }
 ```
@@ -171,9 +171,8 @@ sequenceDiagram
 **`notes` 的结构与用途**：
 
 1. **下载提醒头部**：明确指引用户前往 GitHub Releases 或夸克网盘下载安装包——因为应用内的镜像下载渠道（见桌面端 [desktop_backend_update.md](desktop-backend-update.md) 中的 `check_update` / `download_update`）在网络受限时可能缓慢或失败，必须给用户两条备选渠道；
-2. **分点变更摘要**：面向用户的「本版本最重要的变化」，按主题归纳（如校园网判定修复、WebVPN 校外访问、夜间出站切换、悬浮栏玻璃质感、系统级自动登录、新手引导、安全审计）；
-3. **跨版本说明**：标注 v2.4.2 已完成开发但未单独发布、与 v2.4.3 合并发布，避免从 v2.4.1 升级的用户误判新功能范围；
-4. **指引到完整 Release Notes**（GitHub Releases 页面）。
+2. **分点变更摘要**：面向用户的「本版本最重要的变化」，按主题归纳（如 WiFi 管控与弱信号不再误伤、切页更流畅、校园网检测时段可按星期设置、夜间出站切换更可靠）；
+3. **指引到完整 Release Notes**（GitHub Releases 页面）。
 
 该文件与安卓端更新流程中的 `VersionFile`（见 [android_backend_tauri.md](android-backend-tauri.md) 中的 `check_update`）共享同一套版本比对语义；安卓端还会额外对 APK 做 `sha256_checksum` 完整性校验（`android/src-tauri/Cargo.toml` 中引入的 `sha2` crate）。
 
@@ -201,7 +200,7 @@ flowchart LR
 关键点：
 
 - `default-run = "campus-login"`：新增无头核心后，tauri CLI 必须显式指定默认主二进制，否则会歧义；
-- `campus-login-core` 是**不依赖 tauri 运行时**的无头登录核心，复用 `campus_login_lib` 的纯函数（协议/探测/DPAPI），由 SYSTEM 计划任务在开机未登录桌面时拉起——这对应 v2.4.3 发布说明中的「桌面端系统级自动登录」（见 [desktop_backend_commands.md](desktop-backend-commands.md)）；
+- `campus-login-core` 是**不依赖 tauri 运行时**的无头登录核心，复用 `campus_login_lib` 的纯函数（协议/探测/DPAPI），由 SYSTEM 计划任务在开机未登录桌面时拉起——这对应桌面端「系统级自动登录」特性（见 [desktop_backend_commands.md](desktop-backend-commands.md)）；
 - 安卓 crate 通过 `campus-login = { path = "../../tauri-app/src-tauri" }` 直接复用这个 lib（见 [android_backend_tauri.md](android-backend-tauri.md)）。
 
 ### 跨平台依赖划分
@@ -287,7 +286,7 @@ flowchart TD
 
 ## 版本升级操作清单（发版流程）
 
-发布新版本时，按以下顺序同步（当前 v2.4.3 示例）：
+发布新版本时，按以下顺序同步（当前 v2.4.4 示例）：
 
 ```mermaid
 flowchart LR

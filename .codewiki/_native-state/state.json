@@ -3,41 +3,54 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "34a22e43f6f85b921885e8cfff41c09b521e1671",
-    "headCommit": "9f72a8c28cb635ce61f69145ebcb502f45ba5a1b"
+    "headCommit": "8ba3487a712162c697c7f79a1daddf3b72fa4ea5"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "34a22e43f6f85b921885e8cfff41c09b521e1671",
-    "headCommit": "9f72a8c28cb635ce61f69145ebcb502f45ba5a1b",
+    "headCommit": "8ba3487a712162c697c7f79a1daddf3b72fa4ea5",
     "committed": [
-      "android/frontend/src/lib/glass-dock.tsx",
-      "changelogs/CHANGELOG_v2.4.4.md",
-      "tauri-app/frontend/src/lib/glass-dock.tsx"
-    ],
-    "staged": [],
-    "unstaged": [
+      "AGENTS.md",
+      "README.md",
+      "android/core-logic/Cargo.lock",
+      "android/core-logic/Cargo.toml",
+      "android/frontend/package-lock.json",
+      "android/frontend/package.json",
       "android/frontend/src/App.tsx",
       "android/frontend/src/components/layout/BottomNav.tsx",
       "android/frontend/src/index.css",
       "android/frontend/src/lib/animations.ts",
       "android/frontend/src/lib/dock-lens.ts",
+      "android/frontend/src/lib/glass-dock.tsx",
+      "android/frontend/src/shared/ui-constants.ts",
+      "android/src-tauri/Cargo.lock",
+      "android/src-tauri/Cargo.toml",
+      "android/src-tauri/tauri.conf.json",
+      "changelogs/CHANGELOG_v2.4.4.md",
+      "tauri-app/frontend/about-preview.html",
+      "tauri-app/frontend/package-lock.json",
+      "tauri-app/frontend/package.json",
+      "tauri-app/frontend/src/components/layout/DockNav.tsx",
+      "tauri-app/frontend/src/index.css",
       "tauri-app/frontend/src/lib/animations.ts",
-      "tauri-app/frontend/src/lib/dock-lens.ts"
+      "tauri-app/frontend/src/lib/dock-lens.ts",
+      "tauri-app/frontend/src/lib/glass-dock.tsx",
+      "tauri-app/frontend/src/shared/ui-constants.ts",
+      "tauri-app/package-lock.json",
+      "tauri-app/package.json",
+      "tauri-app/src-tauri/Cargo.lock",
+      "tauri-app/src-tauri/Cargo.toml",
+      "tauri-app/src-tauri/tauri.conf.json",
+      "version.json"
     ],
+    "staged": [],
+    "unstaged": [],
     "untracked": [],
     "deleted": [],
     "renamed": [],
     "reason": ""
   },
-  "unconsumed": [
-    "android/frontend/src/App.tsx",
-    "android/frontend/src/components/layout/BottomNav.tsx",
-    "android/frontend/src/index.css",
-    "android/frontend/src/lib/animations.ts",
-    "android/frontend/src/lib/dock-lens.ts",
-    "tauri-app/frontend/src/lib/animations.ts",
-    "tauri-app/frontend/src/lib/dock-lens.ts"
-  ],
+  "unconsumed": [],
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
@@ -45,8 +58,7 @@
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "工作区未提交改动已合成临时 commit b5a5b9fb5368（7 个文件，不挂 ref）：本轮记账指向它，下一轮增量据此对齐",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mwoma2yn-9-native（66 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mwoof8zc-a-native（66 个文件）"
   ],
-  "updatedAt": "2026-11-20T07:29:02.996Z"
+  "updatedAt": "2026-11-20T08:51:54.018Z"
 }

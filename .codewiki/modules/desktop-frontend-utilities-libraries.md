@@ -267,6 +267,7 @@ flowchart LR
 - **DOM 副本方案**：DOM 没有 Flutter 的图层复用，等价物是「第二排副本」——调用方在 `[data-dock-magnify]` 里渲染同一批项（`aria-hidden`），被 `clip-path` 裁成药丸、绕镜头中心放大
 - **每帧只写 style，零 React re-render**：这是能在 60fps 下同时跑十余条曲线的原因
 - **节点契约**：调用方需提供 `[data-dock-item]`、`[data-dock-lens]`、`[data-dock-magnify]`、`[data-dock-magnify-inner]`、`[data-dock-strip]`
+- **镜片节点样式归属**：调用方 `DockNav.tsx` 里的 `[data-dock-lens]` 镜片底只保留 `pointer-events-none absolute left-0 top-0 rounded-full` 等定位类，静态观感（`background: hsl(var(--primary) / 0.12)`、`will-change: transform, width, height, opacity`）改由 `.dock-lens-bead` 类统一承载，不再内联写在该节点的 `style` 上；位置、宽度、高度与 `opacity` 仍由 `useDockLens` 每帧写入。这类静态样式下沉不影响镜头系统的节点契约与逐帧渲染逻辑。
 - **手势处理**：`setPointerCapture` 保证拖出栏外仍收到 `pointermove`；`pointercancel`/`blur` 主动收尾避免镜头卡住抬起态；`flingTarget` 用松手速度投影落点
 - **落下判定**：必须「抬起到位（lift ≥ LIFT_SNAP）」且「镜头到目标（|goal - value| ≤ LIFT_RELEASE）」才落下，两条曲线回调互查防漏判
 

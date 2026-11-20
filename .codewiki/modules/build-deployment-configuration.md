@@ -146,7 +146,7 @@ flowchart TD
 本模块按构建链横向切分为四个子模块（每个含详细文档页）：
 
 ### 1. 版本与发布治理（[build_deployment_configuration_release.md](build-deployment-configuration-release.md)）
-- `version.json`：应用内更新流的版本号（`v2.4.3`）与面向用户的 release notes 文案，同时供桌面与安卓端的检查更新命令读取；其 `sha256_checksum` 字段被安卓端用于 APK 下载完整性校验（见 android_backend_update 的 `VersionFile`）。
+- `version.json`：应用内更新流的版本号（`v2.4.4`）与面向用户的 release notes 文案，同时供桌面与安卓端的检查更新命令读取；其 `sha256_checksum` 字段被安卓端用于 APK 下载完整性校验（见 android_backend_update 的 `VersionFile`）。
 - `tauri.conf.json`（桌面）：版本权威源、NSIS 打包目标、WebView2 bootstrapper 下载模式、CSP 策略、`beforeBundleCommand` 无头核心打包钩子。
 - Android `tauri.properties` → `versionCode`/`versionName` → APK 输出文件命名 `Wxxy-CampusLogin_<版本>.apk`。
 

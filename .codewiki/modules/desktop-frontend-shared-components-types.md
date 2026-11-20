@@ -325,7 +325,7 @@ flowchart TB
 | 常量 | 值 | 用途 |
 |------|-----|------|
 | `MAX_LOG_ENTRIES` | `300` | 前端内存日志最大保留条数（超出时 FIFO 淘汰） |
-| `APP_VERSION` | `'2.4.3'` | 应用版本号（与 `version.json` 对应） |
+| `APP_VERSION` | `'2.4.4'` | 应用版本号（与 `version.json` 对应） |
 | `APP_NAME` | `'校园网登录助手'` | 应用显示名称 |
 | `PASSWORD_MASK` | `'***'` | 密码占位符——配置回传时后端以此掩码表示"密码未变" |
 | `NAV_ITEMS` | 九项导航数组 | 面板导航配置（含 i18n key、图标名、快捷键） |

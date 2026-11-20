@@ -79,7 +79,7 @@ flowchart TD
 
 ## 依赖与脚本（frontend/package.json）
 
-`tauri-app/frontend/package.json` 名为 `campus-login-frontend`，版本与应用整体保持 `2.4.3`（私有包，`type: module`）。
+`tauri-app/frontend/package.json` 名为 `campus-login-frontend`，版本与应用整体保持 `2.4.4`（私有包，`type: module`）。
 
 ### 脚本入口
 
