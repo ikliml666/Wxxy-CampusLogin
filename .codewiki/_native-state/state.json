@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "34a22e43f6f85b921885e8cfff41c09b521e1671",
-    "headCommit": "8ba3487a712162c697c7f79a1daddf3b72fa4ea5"
+    "headCommit": "27a1a14a50be897a18bc5a64902d8cf0584af4cd"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "34a22e43f6f85b921885e8cfff41c09b521e1671",
-    "headCommit": "8ba3487a712162c697c7f79a1daddf3b72fa4ea5",
+    "headCommit": "27a1a14a50be897a18bc5a64902d8cf0584af4cd",
     "committed": [
       "AGENTS.md",
       "README.md",
@@ -54,11 +54,11 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "incremental",
+  "updateOutcome": "no_change",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mwoof8zc-a-native（66 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mworn0b8-b-native（66 个文件）"
   ],
-  "updatedAt": "2026-11-20T08:51:54.018Z"
+  "updatedAt": "2026-11-20T09:18:49.819Z"
 }
