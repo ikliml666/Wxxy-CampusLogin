@@ -3,25 +3,25 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "27a1a14a50be897a18bc5a64902d8cf0584af4cd",
-    "headCommit": "36379ff3600857bc56b2b50f75c8160b38ce0f3d"
+    "headCommit": "103dbe61e186dd1c8f9b495f7b31fb025c1ec1d8"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "27a1a14a50be897a18bc5a64902d8cf0584af4cd",
-    "headCommit": "36379ff3600857bc56b2b50f75c8160b38ce0f3d",
-    "committed": [],
+    "headCommit": "103dbe61e186dd1c8f9b495f7b31fb025c1ec1d8",
+    "committed": [
+      "changelogs/CHANGELOG_v2.4.5.md",
+      "tauri-app/src-tauri/src/helper/mod.rs",
+      "tauri-app/src-tauri/src/network/subnet.rs"
+    ],
     "staged": [],
     "unstaged": [],
-    "untracked": [
-      "acl-diag.txt"
-    ],
+    "untracked": [],
     "deleted": [],
     "renamed": [],
     "reason": ""
   },
-  "unconsumed": [
-    "acl-diag.txt"
-  ],
+  "unconsumed": [],
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
@@ -29,10 +29,8 @@
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "持久化基线 34a22e4 与本次 cw 基线 27a1a14 不同（以 cw 基线为准，未消费变化仍会并入）",
-    "工作区未提交改动已合成临时 commit 980689062fa0（1 个文件，不挂 ref）：本轮记账指向它，下一轮增量据此对齐",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mwp46j23-0-native（66 个文件）",
-    "本轮把 6 个未提交源码改动一并写进产物（快照 980689062fa0）：tauri-app/src-tauri/src/helper/mod.rs、tauri-app/src-tauri/src/network/subnet.rs、acl-diag.txt、acl-fix.txt、acl-repair.bat 等"
+    "丢弃 1 条已不存在且从未提交的旧账（acl-diag.txt）——只有 committed 才算消化的规则会让它们被永久携带，白跑整轮",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mwp4oil8-1-native（66 个文件）"
   ],
-  "updatedAt": "2026-11-20T15:15:44.775Z"
+  "updatedAt": "2026-11-20T15:36:45.705Z"
 }
