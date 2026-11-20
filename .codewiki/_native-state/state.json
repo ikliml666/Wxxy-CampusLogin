@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "27a1a14a50be897a18bc5a64902d8cf0584af4cd",
-    "headCommit": "103dbe61e186dd1c8f9b495f7b31fb025c1ec1d8"
+    "headCommit": "dbb4452a66fceaf05eff334ec16c3f07fad9aff9"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "27a1a14a50be897a18bc5a64902d8cf0584af4cd",
-    "headCommit": "103dbe61e186dd1c8f9b495f7b31fb025c1ec1d8",
+    "headCommit": "dbb4452a66fceaf05eff334ec16c3f07fad9aff9",
     "committed": [
       "changelogs/CHANGELOG_v2.4.5.md",
       "tauri-app/src-tauri/src/helper/mod.rs",
@@ -25,12 +25,11 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "incremental",
+  "updateOutcome": "no_change",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "丢弃 1 条已不存在且从未提交的旧账（acl-diag.txt）——只有 committed 才算消化的规则会让它们被永久携带，白跑整轮",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mwp4oil8-1-native（66 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mwp594c9-2-native（66 个文件）"
   ],
-  "updatedAt": "2026-11-20T15:36:45.705Z"
+  "updatedAt": "2026-11-20T15:39:13.935Z"
 }
