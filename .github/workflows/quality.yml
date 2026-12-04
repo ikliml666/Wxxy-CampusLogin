@@ -1,0 +1,57 @@
+name: quality
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  contract-and-frontend:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 契约 CLI 自测（node:test）
+        run: node --test scripts/test/check-contract.test.mjs
+
+      - name: 契约快照校验（--check）
+        run: node scripts/check-contract.mjs --check contracts/tauri-contract.json
+
+      - name: 桌面前端依赖（npm ci）
+        working-directory: tauri-app/frontend
+        run: npm ci
+
+      - name: 桌面前端构建（npm run build，内含类型检查）
+        working-directory: tauri-app/frontend
+        run: npm run build
+
+      - name: 桌面前端单测
+        working-directory: tauri-app/frontend
+        run: npm test
+
+      - name: 安卓前端依赖（npm ci）
+        working-directory: android/frontend
+        run: npm ci
+
+      - name: 安卓前端构建（npm run build，内含类型检查）
+        working-directory: android/frontend
+        run: npm run build
+
+      - name: 安卓前端单测
+        working-directory: android/frontend
+        run: npm test
+
+  desktop-rust:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: 桌面 Rust 单测（cargo test）
+        working-directory: tauri-app/src-tauri
+        run: cargo test

@@ -1,3 +1,18 @@
+### P0 跨端契约与持续验证基线：自动契约门禁、安卓解环与质量页、双端可信构建（2026-12-04，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：架构审查确认主要差距在工程化底座而非业务协议核心：双端命令/事件靠人工同步，仓库没有 CI，安卓前端没有测试入口，身份适配器存在 eager cycle，手机质量胶囊可进入没有渲染分支的空白页，且打包入口可绕过 TypeScript 检查。本次只落地 P0 可信基线，不提前展开 P1/P2 重构。
+
+**改了什么**：
+
+- 新增 `scripts/check-contract.mjs` 与 `contracts/tauri-contract.json`：从两端 `generate_handler!`、前端 invoke/listen 和后端 emit 自动提取快照；未注册命令、非白名单未发射事件和陈旧快照直接失败。两条静态扫描例外显式记录原因。解析回归覆盖同文件多宏、`emit_to` 第二参、Rust 生命周期与字符字面量、注释/字符串伪调用、偶数反斜杠及原型链事件名，避免误采和漏采。
+- 新增 `.github/workflows/quality.yml`（Node 22 / Windows）：契约自测与快照校验、双端 `npm ci → npm run build → npm test`、桌面 `cargo test`；构建脚本内含类型检查，不重复执行，也不运行基线失败的 Android host cargo。
+- 安卓身份编排迁到 `auth/identityVerification.ts`，低层 `tauriApi` 不再依赖应用 store，解除 `tauriApi → faceVerifyStore → useConfigStore → tauriApi`；删除未注册的 `verify_windows_identity` 死 IPC，保留系统生物识别、设备凭据、2D 人脸回退及 `verify_biometric_identity` 真实结果上报。新增 8 项公开入口编排测试。
+- 新增手机页签单一 registry，底栏、恢复白名单和渲染工厂同源，`Record<MobileTab, ...>` 强制穷尽；补上真实 `QualityPanel`。真实 App + jsdom 回归先复现空白，再验证胶囊进入质量明细、底栏各页非空和非法页签回落；另以删除 quality 工厂触发 TS2741 验证编译期门禁。
+- 桌面 `dock-lens` 两项失败的根因是测试用 `Object.keys(Map)` 读取几何数据，改为 `Array.from(geometry.keys())`；未改产品代码、断言或跳过测试。
+- 双端构建统一先类型检查再 Vite；新增受控 `android/build-frontend.ps1` 和 `build-apk.template.ps1`，本机未跟踪 `build-apk.ps1` 逐字节未动。锁文件统一使用 npmjs.org 源，在既有 semver 内补丁升级 Vite/Vitest 等依赖，并修正 `nwsapi` 版本与官方 tarball/integrity 不一致的锁元数据。
+
+**验证**：契约 `node:test` 10/10、真实快照 `--check` exit 0（桌面 79 命令 / 18 emit / 19 listen，安卓 69 / 10 / 10，共同命令 44）；桌面 `npm ci`、`npm audit`（0）、`tsc`、23 文件 135 项测试和生产构建（2203 modules）全绿；安卓真实 `pwsh android/build-frontend.ps1` exit 0（2215 modules）、`tsc`、2 文件 13 项测试与 `npm audit`（0）全绿；桌面 `cargo test` exit 0（lib 714 passed / 6 ignored，集成套件全过）。移动页签采用真实 App DOM 渲染验证，未宣称真机视觉或生物识别实测。
+
 ### 无头核心凭据跟随修复：目录 ACL 收紧拆两步，单文件失败不再卡死每次保存（2026-11-20，分支 fix/core-acl-follow-and-real-ssid）
 
 **为什么**：用户机器上每次保存配置都报「无头核心凭据跟随更新失败: 收紧核心目录 ACL 失败: C:\ProgramData\CampusLoginCore\core.log: 拒绝访问」。实测取证（提权 icacls）：目录与 core-config.json 的 ACL 均正常（SYSTEM+Administrators），但 core.log 遗留 DACL owner=SYSTEM 且拒绝 Administrators 访问——它是历史版本（2026-10-25 评审修复引入 `/T` 之前）创建的文件，当时收紧只作用于目录自身。新实现把「`/T` 遍历中单文件失败」升级成了整体失败，于是凭据跟随在这台机器上永久卡死：新密码永远写不进无头核心配置。

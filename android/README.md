@@ -12,11 +12,19 @@
 ## 构建
 
 ```bash
-# 前提:ANDROID_HOME/NDK_HOME/JAVA_HOME 已配置,rustup target 含 aarch64-linux-android
-cd frontend && npm install && npm run build
-cd ../src-tauri && npx @tauri-apps/cli android dev     # 真机/模拟器调试
-npx @tauri-apps/cli android build                       # 产出 APK
+# 前端构建只需 Node/npm，不依赖 JDK/Android SDK
+pwsh ./build-frontend.ps1                              # 前端构建入口(每次 npm ci + npm run build，确保锁依赖新鲜)
+cd frontend && npm run build                           # 已装依赖时也可直接构建
 ```
+
+# 真机调试 / 出完整 APK 需配置 ANDROID_HOME/NDK_HOME/JAVA_HOME，且 rustup target 含 aarch64-linux-android：
+```bash
+cd src-tauri && npx @tauri-apps/cli android dev        # 真机/模拟器调试
+npx @tauri-apps/cli android build                      # 产出 APK
+```
+
+前端构建统一走 `npm run build`（脚本内先 `tsc --noEmit` 再 `vite build`），禁止绕过类型检查直调 `vite`。
+一键出包脚本 `build-apk.ps1` 为各机器本地配置、未纳入版本控制；受控的 `build-apk.template.ps1` 是其模板（前端构建段调用 `build-frontend.ps1`），本地脚本可由该模板复制后按机器环境调整。
 
 ## 平台决策要点(详见主仓库本地文档 docs/superpowers/plans/)
 

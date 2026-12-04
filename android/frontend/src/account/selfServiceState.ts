@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { extractErrorMessage } from '@/lib/utils'
-import { tauriApiWithRetry } from '@/hooks/tauriApi'
+import { verifyWindowsIdentity } from '@/auth/identityVerification'
 import { useLogToastStore } from '@/hooks/useLogToastStore'
 import { useConfigStore } from '@/hooks/useConfigStore'
 
@@ -72,7 +72,7 @@ function useVerifyOnce(messageKey: string) {
   const addToast = useLogToastStore((s) => s.addToast)
   return useCallback(async (): Promise<boolean> => {
     try {
-      const verified = await tauriApiWithRetry.verifyWindowsIdentity({
+      const verified = await verifyWindowsIdentity({
         consentMessage: t(messageKey),
       })
       if (verified.success) {

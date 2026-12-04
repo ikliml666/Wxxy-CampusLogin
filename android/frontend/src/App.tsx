@@ -29,7 +29,8 @@ import { ConfirmDialog } from '@/shared/ConfirmDialog'
 import { OperatorMismatchDialog } from '@/monitor/OperatorMismatchDialog'
 import { UpdateAvailableDialog } from '@/shared/UpdateAvailableDialog'
 import { useTranslation } from 'react-i18next'
-import { BottomNav, type MobileTab } from '@/components/layout/BottomNav'
+import { BottomNav } from '@/components/layout/BottomNav'
+import { isMobileTab, type MobilePanelFactories, type MobileTab } from '@/shared/mobileTabRegistry'
 import { MobileDashboard } from '@/components/mobile/MobileDashboard'
 import { MobileMore } from '@/components/mobile/MobileMore'
 // 平板外壳按需加载（前台内存）：手机端永不求值 TabletShell 及其整棵模块树
@@ -46,6 +47,7 @@ import { AccountPanel } from '@/account/AccountPanel'
 import { SelfServicePanel } from '@/account/SelfServicePanel'
 import { NetworkPanel } from '@/network/NetworkPanel'
 import { MonitorPanel } from '@/monitor/MonitorPanel'
+import { QualityPanel } from '@/monitor/QualityPanel'
 import { NetworkQualityCapsule } from '@/monitor/NetworkQualityCapsule'
 import { AnimationActiveProvider } from '@/hooks/usePageIdle'
 import { useAdaptiveFramePace, markInteraction } from '@/hooks/useAdaptiveFramePace'
@@ -65,7 +67,7 @@ function AppInner() {
     const saved = safeStorage.get('campus-mobile-tab') as MobileTab | null
     // KI#14：白名单须覆盖 handleTabChange 可写入的全部页签（含 monitor），
     // 否则停在后台检测页杀进程重开会回落 dashboard
-    return saved && ['dashboard', 'account', 'selfservice', 'network', 'monitor', 'more'].includes(saved) ? saved : 'dashboard'
+    return isMobileTab(saved) ? saved : 'dashboard'
   })
   const deferredTab = useDeferredValue(tab)
 
@@ -138,47 +140,52 @@ function AppInner() {
   // 77.5% idle、GPU 仅 6-9ms。AnimatePresence + key={tab} 每次切页都卸载旧面板、
   // 挂载新面板，整棵子树要重新样式重算、布局、生成绘制命令——这才是每帧超预算的来源。
   // 改成「已访问过的面板常驻、只切换 hidden」后，切页只剩一次可见性翻转。
-  const panelFor = (tabId: MobileTab): React.ReactNode => {
-    switch (tabId) {
-      case 'dashboard':
-        return <MobileDashboard />
-      case 'account':
-        return (
-          <AccountPanel
-            accounts={accounts}
-            activeAccount={activeAccount}
-            onUpdateConfig={updateConfig}
-            onAddAccount={handleAddAccount}
-            onDeleteAccount={(id, displayName) => setConfirmDelete({ open: true, name: id, displayName })}
-            onSwitchAccount={handleSwitchAccount}
-            onRenameAccount={handleRenameAccount}
-          />
-        )
-      case 'selfservice':
-        return <SelfServicePanel />
-      case 'network':
-        return <NetworkPanel onUpdateConfig={updateConfig} />
-      case 'monitor':
-        // 质量检测关闭(默认,省电)时,底部导航"网络质量"位置由后台检测替代补位
-        return (
-          <MonitorPanel
-            onUpdateConfig={updateConfig}
-            onToggleBackgroundCheck={handleToggleBackgroundCheck}
-            onTriggerCheck={handleTriggerCheck}
-          />
-        )
-      case 'more':
-        return (
-          <MobileMore
-            onShowOnboarding={() => setOnboardingOpen(true)}
-            onUpdateConfig={updateConfig}
-            onRefreshQuality={refreshQuality}
-            onToggleLatencyTest={handleToggleLatencyTest}
-            qualityEnabled={configEnableNetworkQuality !== false}
-          />
-        )
-    }
+  // 面板工厂表：每个允许的移动 tab 必须有一个渲染出口。
+  // MobilePanelFactories<React.ReactNode> = Record<MobileTab, () => ReactNode>，
+  // 新增页签若漏登记，tsc 立即报缺属性；不会再出现「顶栏可点进 quality，
+  // 主内容却没有 case、返回 undefined 渲染空白」的漂移。
+  const panelFactories: MobilePanelFactories<React.ReactNode> = {
+    dashboard: () => <MobileDashboard />,
+    account: () => (
+      <AccountPanel
+        accounts={accounts}
+        activeAccount={activeAccount}
+        onUpdateConfig={updateConfig}
+        onAddAccount={handleAddAccount}
+        onDeleteAccount={(id, displayName) => setConfirmDelete({ open: true, name: id, displayName })}
+        onSwitchAccount={handleSwitchAccount}
+        onRenameAccount={handleRenameAccount}
+      />
+    ),
+    selfservice: () => <SelfServicePanel />,
+    network: () => <NetworkPanel onUpdateConfig={updateConfig} />,
+    quality: () => (
+      <QualityPanel
+        onUpdateConfig={updateConfig}
+        onRefreshQuality={refreshQuality}
+        onToggleLatencyTest={handleToggleLatencyTest}
+      />
+    ),
+    monitor: () => (
+      <MonitorPanel
+        onUpdateConfig={updateConfig}
+        onToggleBackgroundCheck={handleToggleBackgroundCheck}
+        onTriggerCheck={handleTriggerCheck}
+      />
+    ),
+    more: () => (
+      <MobileMore
+        onShowOnboarding={() => setOnboardingOpen(true)}
+        onUpdateConfig={updateConfig}
+        onRefreshQuality={refreshQuality}
+        onToggleLatencyTest={handleToggleLatencyTest}
+        qualityEnabled={configEnableNetworkQuality !== false}
+      />
+    ),
   }
+  // 渲染直接走工厂表：panelFactories 已由 Record<MobileTab, ...> 类型强制穷尽，
+  // tabId 来自同一 registry 的 MobileTab，查找不可能落空，无需运行时 map/find/throw。
+  const panelFor = (tabId: MobileTab): React.ReactNode => panelFactories[tabId]()
 
   // 已挂载过的页签：首帧就含当前页，之后只增不减（内存换掉帧）。
   // 用 ref 累积而不是 state，避免「先渲染空 → 再补一次」的两帧抖动。
