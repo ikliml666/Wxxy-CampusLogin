@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "dbb4452a66fceaf05eff334ec16c3f07fad9aff9",
-    "headCommit": "0d57f9d0de78fdc862c08679448c68a81c2733ad"
+    "headCommit": "f5cd66675a31e4795b9248357ec1fae3fc217368"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "dbb4452a66fceaf05eff334ec16c3f07fad9aff9",
-    "headCommit": "0d57f9d0de78fdc862c08679448c68a81c2733ad",
+    "headCommit": "f5cd66675a31e4795b9248357ec1fae3fc217368",
     "committed": [
       ".github/workflows/quality.yml",
       "android/README.md",
@@ -61,8 +61,7 @@
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "持久化基线 27a1a14 与本次 cw 基线 dbb4452 不同（以 cw 基线为准，未消费变化仍会并入）",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx8zpdrw-2-native（66 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx90c2o0-3-native（66 个文件）"
   ],
-  "updatedAt": "2026-12-04T12:59:02.533Z"
+  "updatedAt": "2026-12-04T13:16:36.716Z"
 }
