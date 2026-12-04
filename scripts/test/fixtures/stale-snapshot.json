@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "platforms": {
+    "desktop": {
+      "commands": [
+        "do_login",
+        "do_logout",
+        "save_config",
+        "set_log_level"
+      ],
+      "invoke": [
+        "do_login",
+        "do_logout",
+        "get_config",
+        "save_config",
+        "set_log_level"
+      ],
+      "emit": [
+        "config-changed",
+        "login-log"
+      ],
+      "listen": [
+        "config-changed",
+        "network-changed"
+      ],
+      "dynamicSites": [
+        "listen:listen:desktop-tauriApi.ts"
+      ]
+    },
+    "android": {
+      "commands": [
+        "do_login",
+        "do_logout",
+        "face_models_state",
+        "get_battery_optimization_info",
+        "get_config",
+        "ping_test",
+        "save_config"
+      ],
+      "invoke": [
+        "do_login",
+        "do_logout",
+        "get_battery_optimization_info",
+        "get_config",
+        "ping_test",
+        "save_config"
+      ],
+      "emit": [
+        "config-changed",
+        "curfew_event"
+      ],
+      "listen": [
+        "config-changed",
+        "curfew_event"
+      ],
+      "dynamicSites": [
+        "listen:listen:android-tauriApi.ts"
+      ]
+    }
+  }
+}

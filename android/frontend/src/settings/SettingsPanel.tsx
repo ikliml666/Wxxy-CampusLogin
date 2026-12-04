@@ -14,6 +14,7 @@ import { tauriApiWithRetry } from '@/hooks/tauriApi'
 import { useLogToastStore } from '@/hooks/useLogToastStore'
 import { cn } from '@/lib/utils'
 import { biometricFailMessage } from '@/account/selfServiceState'
+import { verifyWindowsIdentity } from '@/auth/identityVerification'
 import { ConfirmDialog } from '@/shared/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { useFaceDialogStore } from '@/face/faceVerifyStore'
@@ -56,7 +57,7 @@ export const SettingsPanel = memo(function SettingsPanel({
   // 防止绕过界面直接关闭保护；验证失败保持原状态（Switch 受控自动回弹）
   const handleSecurityDisable = async (apply: (ok: boolean) => void) => {
     try {
-      const verified = await tauriApiWithRetry.verifyWindowsIdentity({
+      const verified = await verifyWindowsIdentity({
         consentMessage: t('settings.securityChangePrompt'),
       })
       if (verified.success) {
@@ -87,7 +88,7 @@ export const SettingsPanel = memo(function SettingsPanel({
     if (next === current) return
     setTtlBusy(true)
     try {
-      const verified = await tauriApiWithRetry.verifyWindowsIdentity({
+      const verified = await verifyWindowsIdentity({
         consentMessage: t('settings.securityChangePrompt'),
       })
       if (verified.success) {

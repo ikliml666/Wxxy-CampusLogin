@@ -5,7 +5,6 @@
 // 纪律:底部避让 env(safe-area-inset-bottom);动画仅 transform/opacity,
 // 带 motion-reduce 降级;整体轻盈——无生硬描边,悬浮感靠阴影 + 磨砂。
 
-import { LayoutDashboard, UserCircle, Globe, Wifi, Activity, Ellipsis } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from 'react-i18next'
 import { useThemeStore } from '@/hooks/useThemeStore'
@@ -13,21 +12,10 @@ import { useReducedMotion } from '@/hooks/useReducedMotion'
 import { useGlassRefraction } from '@/lib/glass-dock'
 import { useDockLens } from '@/lib/dock-lens'
 import { useCallback, useRef } from 'react'
+import { BOTTOM_NAV_TABS, type MobileTab } from '@/shared/mobileTabRegistry'
 
-export type MobileTab = 'dashboard' | 'account' | 'selfservice' | 'network' | 'quality' | 'monitor' | 'more'
-
-const TABS: { id: MobileTab; labelKey: string; Icon: typeof LayoutDashboard }[] = [
-  { id: 'dashboard', labelKey: 'nav.dashboard', Icon: LayoutDashboard },
-  { id: 'account', labelKey: 'nav.account', Icon: UserCircle },
-  { id: 'selfservice', labelKey: 'nav.selfservice', Icon: Globe },
-  { id: 'network', labelKey: 'nav.network', Icon: Wifi },
-  { id: 'more', labelKey: 'nav.more', Icon: Ellipsis },
-]
-
-const MONITOR_TAB = { id: 'monitor' as const, labelKey: 'nav.monitor', Icon: Activity }
-
-// 六项（质量开启）时每项可用宽度从约 64px 降到约 54px，图标/文字/项高按同一节奏
-// 收紧；外边距与内边距不变，胶囊外形与贴边留白保持一致。
+// 六项时每项可用宽度从约 64px 降到约 54px，图标/文字/项高按同一节奏收紧；
+// 外边距与内边距不变，胶囊外形与贴边留白保持一致。
 const DOCK_METRICS = {
   five: {
     gutter: 'clamp(8px, 3.33vw, 14px)',
@@ -47,20 +35,12 @@ const DOCK_METRICS = {
   },
 } as const
 
-function useNavTabs(): { id: MobileTab; labelKey: string; Icon: typeof LayoutDashboard }[] {
-  // 底栏固定六项：网络页接管原「质量」的位置，质量页下放到「更多」子页签。
-  // 60s 级页面去留不再影响底栏项数——这是 2026-11 的布局定调。
-  const tabs = [...TABS]
-  tabs.splice(4, 0, MONITOR_TAB)
-  return tabs
-}
-
 export function BottomNav({ tab, onChange }: {
   tab: MobileTab
   onChange: (t: MobileTab) => void
 }) {
   const { t } = useTranslation()
-  const tabs = useNavTabs()
+  const tabs = BOTTOM_NAV_TABS
   const dock = tabs.length > 5 ? DOCK_METRICS.six : DOCK_METRICS.five
   // 与桌面 DockNav 同源：折射玻璃挂在 nav 上，位移图只在尺寸变化时重建
   const glassLevel = useThemeStore((s) => s.glassLevel)

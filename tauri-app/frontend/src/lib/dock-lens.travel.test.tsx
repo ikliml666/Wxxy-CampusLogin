@@ -83,7 +83,7 @@ beforeEach(() => {
     Object.defineProperty(HTMLElement.prototype, key, {
       configurable: true,
       get(this: HTMLElement) {
-        const keys = Object.keys(geometry)
+        const keys = Array.from(geometry.keys())
         const own = keys.find((selector) => this.matches(selector))
         if (own) return geometry.get(own)?.[key] ?? 0
         if (this.hasAttribute('data-dock-item')) {
