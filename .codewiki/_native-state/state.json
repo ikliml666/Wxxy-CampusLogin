@@ -2,25 +2,18 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "89246dabca031102cf0595ab6d94f929afeadb9b",
-    "headCommit": "b3592e7819eb2374db9c6e44c929e9253455e975"
+    "baseCommit": "b3592e7819eb2374db9c6e44c929e9253455e975",
+    "headCommit": "46e5f10577e61bb1c4ee849d4d7f953042c63e2f"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "89246dabca031102cf0595ab6d94f929afeadb9b",
-    "headCommit": "b3592e7819eb2374db9c6e44c929e9253455e975",
+    "baseCommit": "b3592e7819eb2374db9c6e44c929e9253455e975",
+    "headCommit": "46e5f10577e61bb1c4ee849d4d7f953042c63e2f",
     "committed": [
-      "android/core-logic/src/lib.rs",
       "android/core-logic/src/wifi_curfew.rs",
-      "android/frontend/src/i18n/locales/en.json",
-      "android/frontend/src/network/NetworkPanel.tsx",
-      "android/frontend/src/network/curfewMock.ts",
-      "android/plugins/foreground-service/android/build.gradle.kts",
-      "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/CurfewShell.kt",
       "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicy.kt",
       "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
       "android/plugins/foreground-service/android/src/test/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicyTest.kt",
-      "android/src-tauri/src/core/monitor.rs",
       "changelogs/CHANGELOG_v2.4.5.md",
       "tauri-app/src-tauri/src/monitor/wifi_curfew.rs"
     ],
@@ -35,11 +28,12 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "no_change",
+  "updateOutcome": "incremental",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxajwh02-6-native（67 个文件）"
+    "持久化基线 89246da 与本次 cw 基线 b3592e7 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxak8ygk-8-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-05T15:12:23.740Z"
+  "updatedAt": "2026-12-05T15:35:36.400Z"
 }
