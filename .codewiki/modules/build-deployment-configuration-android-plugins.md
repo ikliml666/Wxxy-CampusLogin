@@ -60,7 +60,7 @@ flowchart TB
         direction TB
         NB_GRADLE["plugins/network-bind/android<br/>build.gradle.kts<br/>com.android.library<br/>+ project(:tauri-plugin-campus-monitor-service)"]
         KS_GRADLE["plugins/keystore/android<br/>build.gradle.kts"]
-        FGS_GRADLE["plugins/foreground-service/android<br/>build.gradle.kts<br/>+ androidx.core:core-ktx:1.13.1"]
+        FGS_GRADLE["plugins/foreground-service/android<br/>build.gradle.kts<br/>+ androidx.core:core-ktx:1.13.1<br/>+ junit:junit:4.13.2（testImplementation）"]
     end
 
     APP["gen/android/app<br/>build.gradle.kts<br/>com.campuslogin.client 应用模块"]
@@ -148,7 +148,7 @@ dependencies {
 
 - 三个插件统一使用 `compileSdk = 36`、`minSdk = 24`、Java/Kotlin 17。注意：**插件 library 的 minSdk（24）低于应用模块的 minSdk（29）**——library 模块允许声明更低的下限，最终以 `app` 模块（minSdk 29）为准。
 - `implementation(project(":tauri-android"))` 是 Tauri 官方提供的 Android 桥接库，所有插件 Kotlin 代码（如 `Plugin` 基类、`AppHandle` 类型）均依赖它。
-- 骨架只列公共项：`foreground-service` 另有 core-ktx 与 Shizuku 依赖，`network-bind` 另有指向 `:tauri-plugin-campus-monitor-service` 的模块依赖（见下节「差异化配置」）。
+- 骨架只列公共项：`foreground-service` 另有 core-ktx、Shizuku 依赖与 `testImplementation("junit:junit:4.13.2")`，`network-bind` 另有指向 `:tauri-plugin-campus-monitor-service` 的模块依赖（见下节「差异化配置」）。
 
 ### 差异化配置
 
@@ -156,7 +156,7 @@ dependencies {
 |---|---|---|---|
 | `Cargo.toml` description | "把 CampusLogin 安卓进程网络绑定到 WLAN（bindProcessToNetwork)" | "AndroidKeyStore AES-GCM 加解密原语（密码落盘加密，替代桌面 DPAPI)" | "前台服务保活（通知+WifiLock+WakeLock)+开机自启，业务逻辑全在 Rust 循环" |
 | 命令数 | 7 | 2 | 6 |
-| `dependencies` 额外项 | `implementation(project(":tauri-plugin-campus-monitor-service"))`（复用 monitor-service 的 `CurfewShell` Shizuku/root shell 通道写 `Settings.Global`，与守则共用同一个 `UserService` 连接、不重复 bind） | 无 | `androidx.core:core-ktx:1.13.1`（为 `FileProvider` 提供 `content://` URI，用于 `installApk` 命令安装 APK） |
+| `dependencies` 额外项 | `implementation(project(":tauri-plugin-campus-monitor-service"))`（复用 monitor-service 的 `CurfewShell` Shizuku/root shell 通道写 `Settings.Global`，与守则共用同一个 `UserService` 连接、不重复 bind） | 无 | `androidx.core:core-ktx:1.13.1`（为 `FileProvider` 提供 `content://` URI，用于 `installApk` 命令安装 APK）；`testImplementation("junit:junit:4.13.2")`（本地 JVM 单测的 JUnit 4 依赖，不进 APK 运行时） |
 
 #### 插件间 Gradle 依赖：`network-bind` → `monitor-service`
 

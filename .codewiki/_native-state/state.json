@@ -2,34 +2,50 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "649c01e7ecfe58462662fbdca3d17553cd8b27c9",
-    "headCommit": "89246dabca031102cf0595ab6d94f929afeadb9b"
+    "baseCommit": "89246dabca031102cf0595ab6d94f929afeadb9b",
+    "headCommit": "72853602a22bb26cca2fe15abca3f5e2c344c9c4"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "649c01e7ecfe58462662fbdca3d17553cd8b27c9",
-    "headCommit": "89246dabca031102cf0595ab6d94f929afeadb9b",
-    "committed": [
-      "changelogs/CHANGELOG_v2.4.5.md",
-      "tauri-app/src-tauri/tests/core_dependency_boundary.rs"
-    ],
+    "baseCommit": "89246dabca031102cf0595ab6d94f929afeadb9b",
+    "headCommit": "72853602a22bb26cca2fe15abca3f5e2c344c9c4",
+    "committed": [],
     "staged": [],
-    "unstaged": [],
-    "untracked": [],
+    "unstaged": [
+      "android/plugins/foreground-service/android/build.gradle.kts",
+      "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/CurfewShell.kt",
+      "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
+      "android/src-tauri/src/core/monitor.rs",
+      "tauri-app/src-tauri/src/monitor/wifi_curfew.rs"
+    ],
+    "untracked": [
+      "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicy.kt",
+      "android/plugins/foreground-service/android/src/test/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicyTest.kt"
+    ],
     "deleted": [],
     "renamed": [],
     "reason": ""
   },
-  "unconsumed": [],
+  "unconsumed": [
+    "android/plugins/foreground-service/android/build.gradle.kts",
+    "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/CurfewShell.kt",
+    "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicy.kt",
+    "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
+    "android/plugins/foreground-service/android/src/test/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicyTest.kt",
+    "android/src-tauri/src/core/monitor.rs",
+    "tauri-app/src-tauri/src/monitor/wifi_curfew.rs"
+  ],
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "no_change",
+  "updateOutcome": "incremental",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "持久化基线 505c502 与本次 cw 基线 649c01e 不同（以 cw 基线为准，未消费变化仍会并入）",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxa7zios-5-native（67 个文件）"
+    "持久化基线 649c01e 与本次 cw 基线 89246da 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "工作区未提交改动已合成临时 commit df45fed8e75a（7 个文件，不挂 ref）：本轮记账指向它，下一轮增量据此对齐",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxagomao-1-native（67 个文件）",
+    "本轮把 13 个未提交源码改动一并写进产物（快照 df45fed8e75a）：android/core-logic/src/lib.rs、android/frontend/src/i18n/locales/en.json、android/frontend/src/network/NetworkPanel.tsx、android/frontend/src/network/curfewMock.ts、android/plugins/foreground-service/android/build.gradle.kts 等"
   ],
-  "updatedAt": "2026-12-05T09:38:33.669Z"
+  "updatedAt": "2026-12-05T14:10:43.186Z"
 }
