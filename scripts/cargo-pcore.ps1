@@ -6,8 +6,8 @@
 1. 用 GetLogicalProcessorInformationEx 枚举物理核，以 LTP_PC_SMT 标志识别 P 核；
 2. 将 P 核对应的逻辑处理器掩码设为当前进程的 affinity，cargo 及其 rustc 子进程继承该掩码，
    因此所有编译线程都只能跑在 P 核上；
-3. 同时把 CARGO_BUILD_JOBS 设为 min(P 核逻辑线程数, 14)，避免 jobs 超过 P 核容量或用户指定上限
-   （对没有 .cargo/config.toml 的 crate 目录也生效）；
+3. 同时把 CARGO_BUILD_JOBS 设为 min(P 核逻辑线程数, 12)，保证通过本脚本启动的 cargo
+   一律受该上限约束，不受所在目录的配置影响；
 4. 转发全部参数给 cargo，退出码原样透传。
 
 同构 CPU（无 SMT/E 核区分）时不修改 affinity，仅按逻辑处理器数设置 jobs。
@@ -92,8 +92,8 @@ $t = [PCoreTopology]::Detect()
 [int] $totalLogical = [int] $t[2]
 [int] $multiGroup = [int] $t[3]
 
-# 用户指定的本机编译并行上限：14（P 核 16 线程中留 2 线程给系统/交互）
-$jobsCap = 14
+# 用户指定的本机编译并行上限：12（P 核 16 线程中留 4 线程给系统/交互）
+$jobsCap = 12
 $available = if ($pLogical -gt 0) { $pLogical } else { $totalLogical }
 $jobs = [Math]::Min($available, $jobsCap)
 $env:CARGO_BUILD_JOBS = "$jobs"

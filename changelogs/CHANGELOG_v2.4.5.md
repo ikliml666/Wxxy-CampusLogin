@@ -1,18 +1,20 @@
-### Rust 编译限制在 P 核：jobs 固定 14 并新增 affinity 包装脚本（2026-12-05，分支 feat/sess-session-6c8b875c-d965-486a-a277-30882583--cargo-pcore-jobs）
+### Rust 编译限制在 P 核：jobs 全局固定 12 并新增 affinity 包装脚本（2026-12-05，分支 feat/sess-session-6c8b875c-d965-486a-a277-30882583--cargo-pcore-jobs）
 
-**为什么**：桌面 crate 的 `.cargo/config.toml` 原为 `jobs = -1`，即按逻辑处理器数启动 rustc。本机 i7-12800HX 是 8 P 核（16 线程）+ 8 E 核（8 线程）共 24 逻辑线程，cargo 默认起 24 个任务，其中 8 个落到 E 核；混合架构下 E 核成为整批编译的短板，线程数超过 P 核容量带来的调度与缓存压力反而拖慢编译。用户要求编译全部跑在 P 核，且不要因进程过多溢出到 E 核；随后明确要求把并行数进一步降至 14（比 P 核 16 线程少 2，给系统与交互留余量）。
+**为什么**：桌面 crate 的 `.cargo/config.toml` 原为 `jobs = -1`，即按逻辑处理器数启动 rustc。本机 i7-12800HX 是 8 P 核（16 线程）+ 8 E 核（8 线程）共 24 逻辑线程，cargo 默认起 24 个任务，其中 8 个落到 E 核；混合架构下 E 核成为整批编译的短板，线程数超过 P 核容量带来的调度与缓存压力反而拖慢编译。用户要求编译全部跑在 P 核，且不要因进程过多溢出到 E 核；随后明确要求把并行数进一步降至 12（比 P 核 16 线程少 4，给系统与交互留余量），并设置为用户级全局生效，使本机所有 Rust 项目默认都受该上限约束。
 
 **改了什么**：
 
-- `tauri-app/src-tauri/.cargo/config.toml`：`jobs = -1` → `jobs = 14`（用户指定，比 8 P 核 × 2 线程少 2），所有 cargo 调用默认并行度不超过 14；注释注明这是本机专用配置，其他机器 / CI 用包装脚本动态探测；原有 target-dir 沙箱说明保持不变。
-- 新增 `scripts/cargo-pcore.ps1`：用 `GetLogicalProcessorInformationEx` 枚举物理核，按 `LTP_PC_SMT` 标志识别 P 核并得出亲和掩码（本机 0xFFFF，即逻辑处理器 0–15）；先把当前进程 affinity 设为该掩码再调用 cargo，rustc 子进程继承掩码，严格只使用 P 核；同时把 `CARGO_BUILD_JOBS` 设为 `min(P 核线程数, 14)`，使没有该 config 的 crate 目录（如安卓 crate）也不会起超过 14 个任务。同构 CPU 不修改 affinity，仅按逻辑处理器数设置 jobs；多 processor group 机器跳过 affinity 设置，仅限制 jobs，避免跨 group 掩码误用。显式关闭 `$PSNativeCommandUseErrorActionPreference` 保证退出码透传，拒绝 32 位 PowerShell（affinity 结构按 x64 解析），cargo 参数原样转发。用法：`pwsh scripts/cargo-pcore.ps1 check --all-targets`（在目标 crate 目录下执行）。
-- 未改安卓端编译配置：本次调整针对本机混合架构的编译调度，`android/build-apk.ps1` 可直接改用该包装脚本；不属于需双端同步的前端 UI / IPC / 配置字段类通用改进。
+- 新增用户级 `~/.cargo/config.toml` 的 `[build] jobs = 12`：本机所有 cargo 调用（任意目录、任意 Rust 项目）默认并行度不超过 12，这是「全局生效」的落点；该配置不在仓库内，随本机而不是随代码提交。
+- `tauri-app/src-tauri/.cargo/config.toml`：`jobs = -1` → `jobs = 12`，与用户级保持一致（项目级配置优先于用户级），注释注明本机专用；原有 target-dir 沙箱说明保持不变。
+- 新增 `scripts/cargo-pcore.ps1`：用 `GetLogicalProcessorInformationEx` 枚举物理核，按 `LTP_PC_SMT` 标志识别 P 核并得出亲和掩码（本机 0xFFFF，即逻辑处理器 0–15）；先把当前进程 affinity 设为该掩码再调用 cargo，rustc 子进程继承掩码，严格只使用 P 核；同时把 `CARGO_BUILD_JOBS` 设为 `min(P 核线程数, 12)`，使通过脚本启动的 cargo 不会起超过 12 个任务。同构 CPU 不修改 affinity，仅按逻辑处理器数设置 jobs；多 processor group 机器跳过 affinity 设置，仅限制 jobs，避免跨 group 掩码误用。显式关闭 `$PSNativeCommandUseErrorActionPreference` 保证退出码透传，拒绝 32 位 PowerShell（affinity 结构按 x64 解析），cargo 参数原样转发。用法：`pwsh scripts/cargo-pcore.ps1 check --all-targets`（在目标 crate 目录下执行）。
+- 未改安卓端仓库内编译配置：用户级全局 `jobs=12` 对本机所有 crate（含安卓 `android/src-tauri`）的 cargo 调用同样生效；`android/build-apk.ps1` 可改用包装脚本获得 P 核 affinity。不属于需双端同步的前端 UI / IPC / 配置字段类通用改进。
+- 范围边界：affinity 仍需显式调用包装脚本才生效——Cargo 配置只能控制 jobs 数，没有 affinity 配置项；已运行的终端 / IDE 会读取用户级配置（jobs），但不会自动获得脚本的 affinity。
 
 **验证**：
 
-- `__CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS=nightly cargo -Z unstable-options config get build.jobs` 输出 `build.jobs = 14`，确认配置被 cargo 读取。
-- 包装脚本在 `tauri-app/src-tauri` 下输出「P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=14」；`pwsh scripts/cargo-pcore.ps1 check --lib` exit 0，输出 `Finished dev profile ...`；`cargo --version` 参数转发正确（exit 0）。
-- 20 crate 临时 workspace 实测：exit 0，采样到的 rustc affinity 全部为 `0xFFFF`（P 核），无 E 核任务；编译仅 0.49s，采样到的最大并发为 5，并行上限由 `build.jobs = 14` 与脚本 `jobs=14` 直接确认；独立审核先指出多 processor group 的掩码合并边界（本机不受影响），修复后重测以上数据。
+- `cargo -Z unstable-options config get build.jobs` 在仓库根（无项目配置）与 `tauri-app/src-tauri` 下均输出 `build.jobs = 12`（需 nightly 通道覆盖变量读取）：前者证明用户级配置全局生效，后者证明项目级一致。
+- 包装脚本在 `tauri-app/src-tauri` 下输出「P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=12」；`pwsh scripts/cargo-pcore.ps1 check --lib` exit 0，输出 `Finished dev profile ...`；`cargo --version` 参数转发正确（exit 0）。
+- 20 crate 临时 workspace 实测：exit 0，采样到的 rustc affinity 全部为 `0xFFFF`（P 核），无 E 核任务；编译仅 0.49s，采样到的最大并发为 5，并行上限由全局 `build.jobs = 12` 与脚本 `jobs=12` 直接确认；独立审核先指出多 processor group 的掩码合并边界（本机不受影响），修复后重测以上数据。
 
 ### P0 跨端契约与持续验证基线：自动契约门禁、安卓解环与质量页、双端可信构建（2026-12-04，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
