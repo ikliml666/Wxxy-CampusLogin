@@ -2,7 +2,27 @@ name: quality
 
 on:
   push:
+    # CodeWiki 自动编译产物与纯文档提交不改代码/契约，跑全套测试只会制造假红。
+    # 脚本、workflow、源码或 package-lock 变化不在忽略列表里，仍会正常触发。
+    paths-ignore:
+      - '.codewiki/**'
+      - 'CodeWiki.md'
+      - 'changelogs/**'
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'LICENSE-ASSETS.md'
+      - 'THIRD-PARTY-NOTICES.md'
+      - 'dsh-git-worktree-issues.md'
   pull_request:
+    paths-ignore:
+      - '.codewiki/**'
+      - 'CodeWiki.md'
+      - 'changelogs/**'
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'LICENSE-ASSETS.md'
+      - 'THIRD-PARTY-NOTICES.md'
+      - 'dsh-git-worktree-issues.md'
   workflow_dispatch:
 
 # 同一分支的新推送取消旧的进行中运行，避免占用并发额度。
