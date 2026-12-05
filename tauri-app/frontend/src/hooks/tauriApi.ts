@@ -1,4 +1,5 @@
 import { invoke } from '@tauri-apps/api/core'
+import { unwrapCommandResult } from '@shared/lib/commandResult'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { open as shellOpen } from '@tauri-apps/plugin-shell'
 import type { PortalStatusResult, CommandResult, LoginResult } from '@/auth'
@@ -218,7 +219,11 @@ const createEventListener = <T>(eventName: string): ((cb: (data: T) => void) => 
 
 const tauriApi: TauriApi = {
   getConfig: () => invoke<Config>('get_config'),
-  saveConfig: (config, clearPassword) => invoke<SaveConfigResult>('save_config', { config, clearPassword }),
+  saveConfig: async (config, clearPassword) => {
+    const result = await invoke<SaveConfigResult>('save_config', { config, clearPassword })
+    unwrapCommandResult(result)
+    return result
+  },
   exportConfig: (includePassword) => invoke<string>('export_config', { includePassword }),
   importConfig: (path) => invoke<CommandResult>('import_config', { path }),
   exportDiagnostics: (days) => invoke<string>('export_diagnostics', { days }),

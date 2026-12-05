@@ -420,13 +420,14 @@ fn rewrite_suppress_rows(
 
 /// 竞争卡跃点编码：每张卡的每个协议栈都抬到 SWITCHED_ORIGIN_METRIC。
 /// 纯函数便于单测锁定「所有竞争卡一起抬高」，不依赖 helper 通道。
+/// 条目格式的单点在 `helper::encode_metric_row`（automatic=false 即原语义的写死 0）。
 fn encode_suppress_rows(suppress: &[(String, Vec<u16>)]) -> Vec<String> {
     suppress
         .iter()
         .flat_map(|(guid, families)| {
             families
                 .iter()
-                .map(move |family| format!("{guid}:{family}:0:{SWITCHED_ORIGIN_METRIC}"))
+                .map(move |family| crate::helper::encode_metric_row(guid, *family, false, SWITCHED_ORIGIN_METRIC))
         })
         .collect()
 }
@@ -988,10 +989,12 @@ fn ensure_target_off_campus(
 }
 
 /// 跃点写入条目编码：`{guid}:{family}:0:{metric}`（helper `set_metric` 的 argv 形状）。
+/// 格式单点在 `helper::encode_metric_row`：此前两侧各写一份 format!/split，
+/// 段序或标志位漂移只在提权后的运行时暴露（见 helper 侧 decode 的严格校验）。
 fn encode_metric_rows(guid: &str, families: &[u16], metric: u32) -> Vec<String> {
     families
         .iter()
-        .map(|family| format!("{guid}:{family}:0:{metric}"))
+        .map(|family| crate::helper::encode_metric_row(guid, *family, false, metric))
         .collect()
 }
 
@@ -2324,7 +2327,7 @@ fn finish_outbound_restore(app_handle: &AppHandle) -> bool {
     // 2026-10-26：还原时刻可配置后，还原点可能早于校园网检测静默期起点
     // （默认还原 07:30 / 静默期 07:40），补检会被静默期整体跳过、登录判定不生效。
     // 还原是本应用主动制造的状态迁移，先立一次性放行标记再发起补检。
-    crate::monitor::background_check::request_check_after_outbound_restore();
+    crate::monitor::background_check::request_check_after_outbound_restore(app_handle);
     crate::monitor::background_task::spawn_background_check_after_outbound_restore(app_handle);
     true
 }

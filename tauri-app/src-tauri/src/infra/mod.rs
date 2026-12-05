@@ -1,11 +1,19 @@
 pub mod state;
 pub mod logger;
-pub mod notification;
-pub mod lifecycle;
-pub mod events;
-pub mod command_context;
-pub mod task_manager;
+// 无 Tauri、无 AppHandle：桌面/安卓/core 三面共用
 pub mod async_util;
+
+// 桌面 GUI 专属（AppHandle/Emitter/插件）：core 构建不编译
+#[cfg(all(desktop, feature = "desktop-app"))]
+pub mod notification;
+#[cfg(all(desktop, feature = "desktop-app"))]
+pub mod lifecycle;
+#[cfg(feature = "desktop-app")]
+pub mod events;
+#[cfg(all(desktop, feature = "desktop-app"))]
+pub mod command_context;
+#[cfg(all(desktop, feature = "desktop-app"))]
+pub mod task_manager;
 
 use chrono::{Datelike, Timelike};
 

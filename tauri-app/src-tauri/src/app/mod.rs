@@ -1,3 +1,4 @@
+pub mod entry;
 pub mod startup;
 pub mod tray;
 pub mod shortcut;

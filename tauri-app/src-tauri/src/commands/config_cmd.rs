@@ -3,7 +3,7 @@ use crate::config::model::Config;
 use crate::config::persist;
 use crate::config::validate::{validate_config, validate_config_lenient};
 use crate::account::crypto;
-use crate::infra::state::{AppState, CommandResult};
+use crate::infra::state::{AppState, CommandError, CommandResult};
 
 const VALIDATION_ERROR_PREFIX: &str = "配置校验失败: ";
 
@@ -253,12 +253,12 @@ pub async fn save_config(
     app_handle: AppHandle,
     config: Config,
     clear_password: Option<bool>,
-) -> Result<CommandResult, String> {
+) -> Result<CommandResult, CommandError> {
     let validated = match validate_config(config) {
         Ok(c) => c,
         Err(e) => {
             crate::log_warn!("config", "配置验证失败: {}", e);
-            return Ok(CommandResult::err(&format!("配置验证失败: {e}")));
+            return Err(CommandError::invalid_config(format!("配置验证失败: {e}")));
         }
     };
 
@@ -290,7 +290,8 @@ pub async fn save_config(
         })
     })
     .await
-    .map_err(|e| format!("配置落盘任务失败: {e}"))??;
+    .map_err(|e| CommandError::config_save_failed(format!("配置落盘任务调度失败: {e}")))?
+    .map_err(|e| CommandError::config_save_failed(format!("配置落盘失败: {e}")))?;
     crate::network::update_portal_url(&saved.portal_url);
     crate::infra::logger::set_log_retention_days(saved.log_retention_days);
     crate::infra::logger::apply_config_level(&saved.log_level);

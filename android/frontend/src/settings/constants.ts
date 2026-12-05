@@ -20,13 +20,6 @@ export const DEFAULT_CONFIG: Config = {
   wifiCurfewAllowed: [],
   wifiCurfewWeakRssi: 0,
   wifiCurfewChannel: 'auto',
-  wifiCurfewProfileRestore: '',
-  outboundFailureRounds: 2,
-  outboundHealthyRounds: 2,
-  outboundProbeTimeoutMs: 1000,
-  outboundBackoffStartSecs: 60,
-  outboundBackoffMaxSecs: 300,
-  outboundPriority: [],
   outboundMetricRestore: '',
   outboundDisabledAdapters: '',
   outboundStandbyRoute: '',
@@ -48,12 +41,12 @@ export const DEFAULT_CONFIG: Config = {
   themeMode: 'dark',
   enableNotification: true,
   activeAccount: '',
-  enableLatencyTest: true,
+  enableLatencyTest: false,
   // 2026-09-20 起 600s(与后端 Settings::default 一致,后台留存优化)
   latencyTestInterval: 600000,
   customThemeColor: '#6366f1',
   defaultPanel: '',
-  enableNetworkQuality: true,
+  enableNetworkQuality: false,
   skipTtfbInLatency: true,
   skipContentInLatency: true,
   portalUrl: 'http://10.1.99.100',
@@ -76,7 +69,13 @@ export const DEFAULT_CONFIG: Config = {
   logLevel: 'warning',
   logModuleLevels: '',
   // 对齐后端 config_schema_version(2026-09-20 v5→v6:质量间隔 60s→600s 迁移)
-  configSchemaVersion: 7,
+  // 以下字段由 Rust Settings 生成 DTO 引入，默认值与后端 serde default 对齐
+  deviceAliases: {},
+  displayName: '',
+  vpnAccount: '',
+  vpnPasswordEnc: '',
+  selfServiceViaVpn: true,
+  configSchemaVersion: 8,
 }
 
 export const ISP_OPTIONS = [

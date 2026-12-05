@@ -174,9 +174,9 @@ export const AccountPanel = memo(function AccountPanel({
     }
   }, [])
 
-  // 弹窗A保存：新建态走 create_account（不切换激活账号；返回的 config 是后端
-  // 默认配置，不可 apply）；编辑态两连发 save_config（密码留空=后端保留旧密码，
-  // 清除走密码字段旁"清除密码"链接）+ save_current_as_account 回写激活档案
+  // 弹窗A保存：新建态走 create_account（不切换激活账号，返回体只表示"档案已创建"，
+  // 不含 config/activeAccount，不得 apply）；编辑态两连发 save_config（密码留空=
+  // 后端保留旧密码，清除走密码字段旁"清除密码"链接）+ save_current_as_account 回写激活档案
   const handleSaveLoginInfo = useCallback(async (values: LoginInfoFormValues): Promise<boolean> => {
     if (loginInfoMode === 'create') {
       try {

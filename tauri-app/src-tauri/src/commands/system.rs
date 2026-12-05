@@ -177,9 +177,9 @@ pub async fn set_core_autostart(enabled: bool, state: State<'_, AppState>, app_h
         let cfg_for_marker = cfg.clone();
         let result = tauri::async_runtime::spawn_blocking(move || {
             if enabled {
-                crate::platform::core_autostart::enable_core_autostart(&cfg)
+                crate::platform::core_autostart_app::enable_core_autostart(&cfg)
             } else {
-                crate::platform::core_autostart::disable_core_autostart()
+                crate::platform::core_autostart_app::disable_core_autostart()
             }
         })
         .await
@@ -188,9 +188,9 @@ pub async fn set_core_autostart(enabled: bool, state: State<'_, AppState>, app_h
             Ok(()) => {
                 // 指纹标记随开关同步：开启写入（避免下次保存白跑重写）、关闭清除
                 if enabled {
-                    crate::platform::core_autostart::write_core_config_marker(&app_handle, &cfg_for_marker);
+                    crate::platform::core_autostart_app::write_core_config_marker(&app_handle, &cfg_for_marker);
                 } else {
-                    crate::platform::core_autostart::clear_core_config_marker(&app_handle);
+                    crate::platform::core_autostart_app::clear_core_config_marker(&app_handle);
                 }
                 crate::log_info!("system", "系统级自动登录已{}", if enabled { "开启" } else { "关闭" });
                 Ok(serde_json::json!({

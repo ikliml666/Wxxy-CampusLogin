@@ -214,7 +214,7 @@
         id: name, displayName: name, user: user,
         operator: (args && args.operator || ''), passwordSaved: !!(args && args.password),
       })
-      return { success: true, message: '已添加（mock）', activeAccount: name, config: config }
+      return { success: true }
     },
     // 另存/回写激活账号档案：真后端落盘后广播 config-changed；mock 同构
     save_current_as_account: function (args) {
@@ -385,7 +385,9 @@
       if (cmd === 'plugin:event|listen' && args && args.event && typeof args.handler === 'number') {
         var list = eventListeners[args.event] || (eventListeners[args.event] = [])
         if (list.indexOf(args.handler) === -1) list.push(args.handler)
-        return Promise.resolve(++eventSeq)
+        var eventId = ++eventSeq
+        eventRegistrations[eventId] = { event: args.event, handler: args.handler }
+        return Promise.resolve(eventId)
       }
       return Promise.resolve(null) // unlisten / emit / emit_to
     }
@@ -396,6 +398,7 @@
 
   // 按事件名派发 Tauri 事件（与真后端 emit 同构；transformCallback 注册的回调存在 window）
   var eventListeners = {}
+  var eventRegistrations = {}
   function emitEvent(event, payload) {
     var ids = eventListeners[event] || []
     ids.forEach(function (id) {
@@ -406,6 +409,16 @@
     })
   }
 
+  window.__TAURI_EVENT_PLUGIN_INTERNALS__ = {
+    unregisterListener: function (event, eventId) {
+      var registration = eventRegistrations[eventId]
+      if (!registration) return
+      var list = eventListeners[registration.event] || []
+      eventListeners[registration.event] = list.filter(function (id) { return id !== registration.handler })
+      delete eventRegistrations[eventId]
+      delete window['__cb_' + registration.handler]
+    }
+  }
   window.__TAURI_INTERNALS__ = {
     invoke: invoke,
     transformCallback: function (cb) {

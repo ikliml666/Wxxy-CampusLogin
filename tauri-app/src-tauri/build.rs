@@ -8,8 +8,26 @@ fn main() {
     //    beforeBundleCommand 会用真实产物覆盖（打包产物绝不含占位）。
     ensure_external_bin_placeholder();
 
-    // 1. 保留 Tauri 原有配置处理（生成 IPC 代码、读取 tauri.conf.json 等）
-    tauri_build::build();
+    // 1. Tauri 配置处理（生成 IPC 代码/权限 schema、注入 desktop/mobile cfg）：
+    //    只有桌面 GUI 构建（desktop-app feature，默认开）才跑。
+    //
+    //    无头核心构建（--no-default-features）不能跑它：tauri-build 2.7 依赖 tauri
+    //    crate 通过 links 传递的 `DEP_TAURI_DEV` 元数据，tauri 不在依赖里时会直接
+    //    panic「missing `cargo:dev` instruction」——构建脚本失败比缺 schema 更致命。
+    //    此时手动复刻 tauri-build 的 cfg_alias(desktop = !mobile)，因为 core 面里
+    //    `platform::core_autostart` 等仍以 cfg(desktop) 表达「桌面目标」。
+    if std::env::var_os("CARGO_FEATURE_DESKTOP_APP").is_some() {
+        tauri_build::build();
+    } else {
+        println!("cargo:rustc-check-cfg=cfg(desktop)");
+        println!("cargo:rustc-check-cfg=cfg(mobile)");
+        let target_os = std::env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
+        if target_os == "android" || target_os == "ios" {
+            println!("cargo:rustc-cfg=mobile");
+        } else {
+            println!("cargo:rustc-cfg=desktop");
+        }
+    }
 
     // 2. 从 tauri.conf.json 读取 version 字段，注入 APP_VERSION 环境变量
     // 设计目的：tauri.conf.json 是版本号唯一权威源；后端 Rust 代码统一通过

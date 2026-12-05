@@ -1,27 +1,3 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
-
-export function useAsyncLock<T extends (...args: any[]) => Promise<any>>(
-  fn: T,
-  cooldownMs: number = 1500
-): [boolean, T] {
-  const [isRunning, setIsRunning] = useState(false)
-  const lockRef = useRef(false)
-  const mountedRef = useRef(true)
-  const fnRef = useRef(fn)
-  fnRef.current = fn
-  useEffect(() => {
-    // StrictMode setup→cleanup→setup：二次 setup 恢复 mountedRef，
-    // 否则 cleanup 置 false 后 setTimeout 内锁永远不释放，按钮永久转圈
-    mountedRef.current = true
-    return () => { mountedRef.current = false }
-  }, [])
-  const execute = useCallback(async (...args: Parameters<T>) => {
-    if (lockRef.current) return
-    lockRef.current = true
-    setIsRunning(true)
-    try { await fnRef.current(...args) } finally {
-      setTimeout(() => { if (mountedRef.current) { lockRef.current = false; setIsRunning(false) } }, cooldownMs)
-    }
-  }, [cooldownMs]) as T
-  return [isRunning, execute]
-}
+// 共享原语单点：实现位于仓库根 shared/frontend/hooks/useAsyncLock.ts（双端同构），
+// 端内保留同名模块只为兼容既有 `@/hooks/useAsyncLock` 调用点。
+export * from '@shared/hooks/useAsyncLock'

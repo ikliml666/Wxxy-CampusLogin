@@ -1,6 +1,10 @@
+#[cfg(all(desktop, feature = "desktop-app"))]
 use tauri::AppHandle;
+#[cfg(all(desktop, feature = "desktop-app"))]
 use crate::infra::events::EventBus;
-use crate::infra::state::{AppState, CommandResult};
+#[cfg(all(desktop, feature = "desktop-app"))]
+use crate::infra::state::AppState;
+use crate::infra::state::CommandResult;
 
 /// 连续认证失败达到此次数后触发 MAC 重置
 const MAX_FAILURES: u32 = 5;
@@ -167,6 +171,7 @@ const PORTAL_REQUEST_FAILURE_THRESHOLD: u32 = 3;
 /// 与 `handle_single_adapter_failure` 的区别：
 /// 后者针对认证失败（ac_auth_failed/1/4），本函数针对 Portal HTTP 请求失败，
 /// 触发条件不同，但共用 `AdapterFailureCounter` 枚举与计数访问器。
+#[cfg(all(desktop, feature = "desktop-app"))]
 pub fn handle_portal_request_failure(
     state: &AppState,
     app_handle: &AppHandle,

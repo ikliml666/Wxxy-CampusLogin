@@ -19,11 +19,11 @@ pub use discovery::{
     is_blacklisted,
 };
 pub use dhcp::dhcp_renew_wired_only;
-// MAC 重置链路依赖注册表/提权,仅桌面
-#[cfg(target_os = "windows")]
+// MAC 重置链路依赖注册表/提权,仅桌面 GUI 构建
+#[cfg(all(target_os = "windows", desktop, feature = "desktop-app"))]
 pub use dhcp::{dhcp_release_renew_all, dhcp_release_renew_single};
-// 非 Windows 存根版(skipped 语义),供 failure_tracker 跨平台调用
-#[cfg(not(target_os = "windows"))]
+// 非 Windows 或无 GUI 的 core 构建:存根版(skipped 语义),供 failure_tracker 跨平台调用
+#[cfg(any(not(target_os = "windows"), not(feature = "desktop-app")))]
 pub use dhcp::dhcp_release_renew_single;
 pub use subnet::{
     check_gateway_reachable_from, check_gateway_reachable_from_with_timeout,
@@ -33,10 +33,12 @@ pub use subnet::{
 // adapter.rs 原生符号（适配器选择职责）
 pub use adapter::{
     resolve_adapter_names, select_adapter_for_quality, filter_operation_adapters,
-    ensure_ethernet_ip_for_login,
     find_by_name, find_with_valid_ip, find_dual_adapters,
     is_secondary_adapter_enabled,
 };
+// 需要 AppHandle 的续租入口：仅桌面 GUI 构建
+#[cfg(all(desktop, feature = "desktop-app"))]
+pub use adapter::ensure_ethernet_ip_for_login;
 
 pub use adapter_cache::{
     get_adapters_cached, get_adapters_cached_async, get_adapters_force,
@@ -44,10 +46,11 @@ pub use adapter_cache::{
     get_all_adapters_cached,
     wait_for_adapter,
 };
-// 适配器启用走 netsh+提权,仅桌面
-#[cfg(desktop)]
+// 适配器启用走 netsh+提权,仅桌面 GUI 构建
+#[cfg(all(desktop, feature = "desktop-app"))]
 pub use adapter_cache::enable_adapter;
 
 pub use client::update_portal_url;
 
+#[cfg(feature = "desktop-app")]
 pub use quality::check_network_quality_async;

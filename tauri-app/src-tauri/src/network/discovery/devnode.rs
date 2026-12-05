@@ -230,6 +230,7 @@ pub fn disable_adapter_nonpersistent(adapter_name: &str) -> Result<Option<String
 /// （worker 内含相同的字符集/存在性校验与 problem 22 解除复核）。
 ///
 /// 完成后轮询复核 problem 22 确实解除——不信命令返回值。
+#[cfg(all(desktop, feature = "desktop-app"))]
 pub fn enable_device(instance_id: &str, allow_uac_prompt: bool) -> Result<(), String> {
     if !crate::platform::elevation::is_admin() {
         let result_name = crate::platform::helper_spawn::new_result_name();
@@ -298,6 +299,7 @@ pub fn enable_device(instance_id: &str, allow_uac_prompt: bool) -> Result<(), St
 /// ——官方警告后者可能弹出驱动安装提示。
 ///
 /// 与 [`enable_device`] 对称：非管理员经 helper 框架由 SYSTEM worker 执行。
+#[cfg(all(desktop, feature = "desktop-app"))]
 pub fn reenumerate_device(instance_id: &str, allow_uac_prompt: bool) -> Result<(), String> {
     if !crate::platform::elevation::is_admin() {
         let result_name = crate::platform::helper_spawn::new_result_name();

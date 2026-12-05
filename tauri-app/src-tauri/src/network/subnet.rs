@@ -443,7 +443,7 @@ pub fn check_gateway_reachable_from_with_timeout(
     // socket2 绑源 DGRAM 在 TUN 环境下会系统性失败，导致校园网卡被误判为
     // 非校园（夜间禁用名单漏卡），见 platform/icmp_probe.rs 模块注释。
     // 仅替换 IPv4 路径；v6 网关与非 Windows 平台仍走下方 surge_ping。
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", feature = "desktop-app"))]
     if let Ok(dest) = gateway.parse::<std::net::Ipv4Addr>() {
         let source = source_ip.and_then(|s| s.parse::<std::net::Ipv4Addr>().ok());
         return crate::platform::icmp_probe::icmp_probe_v4(dest, source, timeout_ms);
