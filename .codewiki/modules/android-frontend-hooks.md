@@ -40,6 +40,7 @@ source_files:
   - tauri-app/frontend/src/shared/types.ts
   - tauri-app/frontend/src/shared/ui-constants.ts
   - tauri-app/frontend/src/shared/ui-types.ts
+  - android/frontend/src/hooks/useConfigStore.snapshot.test.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_hooks.md

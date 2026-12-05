@@ -114,6 +114,9 @@ source_files:
   - tauri-app/frontend/src/lib/checkWindow.ts
   - tauri-app/frontend/src/monitor/CheckWindowDialog.tsx
   - tauri-app/frontend/src/monitor/CheckWindowDialog.test.tsx
+  - tauri-app/frontend/src/hooks/useConfigStore.snapshot.test.ts
+  - tauri-app/frontend/src/lib/shared-primitives.test.ts
+  - tauri-app/frontend/src/settings/defaults.contract.test.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: desktop_frontend_utilities_libraries.md

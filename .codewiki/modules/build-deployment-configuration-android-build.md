@@ -237,4 +237,5 @@ sequenceDiagram
 - **插件构建**：三个手写插件的 `Cargo.toml` / `build.rs` / 各自 `android/build.gradle.kts` 详见 [Android 插件工程配置](build-deployment-configuration-android-plugins.md)；插件运行时行为见 [前台服务插件](android-plugins-foreground-service.md)、[Keystore 插件](android-plugins-keystore.md)、[网络绑定插件](android-plugins-network-bind.md)。
 - **版本号对齐**：`tauri.properties` 的 `versionName=2.4.3` 与根 [发布配置](build-deployment-configuration-release.md) 的 `version.json`（`version: v2.4.3`）需保持同步；APK 产物同时被安卓端更新器（见 [安卓后端 Tauri](android-backend-tauri.md) 的 `update_cmds`）通过 `sha256_checksum` 校验下载完整性。
 - **运行时入口**：Gradle 产物最终加载的 `MainActivity` 与 Rust 命令注册见 [安卓后端 Tauri](android-backend-tauri.md)。
+- **CI 交叉编译门禁**：`.github/workflows/quality.yml` 的 `android-rust-cross` job 在 `windows-latest` 上用 NDK `27.0.12077973`、API 29 工具链（与本页 `minSdk 29` 对齐）执行 `cargo check --target aarch64-linux-android --all-targets`，只验证 Rust 侧编译期正确性、不跑 Gradle 打包；本页的前端 `npm run build` / `npm test` 则由同一工作流的 `contract-and-frontend` job 覆盖。详见 [构建与部署配置](build-deployment-configuration.md) 的「CI 质量门禁」。
 - **前端代码**：本模块只覆盖构建配置，前端源码分层见 [安卓前端各模块](android-frontend-account-management.md) 等页面。

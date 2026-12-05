@@ -75,6 +75,8 @@ source_files:
   - tauri-app/src-tauri/src/platform/memory_trim.rs
   - tauri-app/src-tauri/src/platform/tcp_probe.rs
   - tauri-app/src-tauri/src/platform/net_notify.rs
+  - android/src-tauri/src/command_error.rs
+  - tauri-app/src-tauri/src/platform/core_autostart_app.rs
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_backend_tauri.md

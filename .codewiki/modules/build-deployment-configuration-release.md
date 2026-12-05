@@ -36,6 +36,7 @@ source_files:
   - tauri-app/src-tauri/src/config/wifi_curfew.rs
   - tauri-app/src-tauri/src/version.rs
   - tauri-app/src-tauri/src/config/check_window.rs
+  - tauri-app/src-tauri/src/app/entry.rs
 tags: []
 generated_by: fsoft-native
 fsoft_page: build_deployment_configuration/build_deployment_configuration_release.md

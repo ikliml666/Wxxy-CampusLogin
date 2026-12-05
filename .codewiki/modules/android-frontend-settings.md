@@ -11,6 +11,13 @@ source_files:
   - android/frontend/src/settings/ThemeDialog.tsx
   - android/frontend/src/settings/index.ts
   - android/frontend/src/settings/types.ts
+  - android/frontend/src/settings/defaults.contract.test.ts
+  - shared/frontend/dto/AndroidAccountResult.ts
+  - shared/frontend/dto/AndroidConfig.ts
+  - shared/frontend/dto/CheckWindowGroup.ts
+  - shared/frontend/dto/DesktopAccountResult.ts
+  - shared/frontend/dto/DesktopConfig.ts
+  - shared/frontend/stores/useConfigStore.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_settings.md

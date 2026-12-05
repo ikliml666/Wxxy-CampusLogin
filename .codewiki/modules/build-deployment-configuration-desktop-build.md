@@ -34,6 +34,7 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_deskto
 | `tauri-app/frontend/vite.mock.config.ts` | 浏览器直开调试配置（非 git 跟踪） | 注入 `/tauri-mock.js`、端口 5175、cacheDir 外移 |
 | `tauri-app/package.json` | Tauri 应用根清单 | `tauri` 脚本、重复声明的依赖快照 |
 | `tauri-app/src-tauri/tauri.conf.json` | Tauri 原生侧配置（本模块相关部分） | `beforeDevCommand`、`beforeBuildCommand`、`frontendDist` |
+| `.github/workflows/quality.yml` | 合入前的 CI 质量门禁（本模块相关部分） | `concurrency` 取消旧运行、`target-tmp` 缓存、三个 job 的构建与校验步骤 |
 
 ## 架构总览
 
@@ -230,10 +231,36 @@ npm run tauri build  # 类型检查 + 前端打包 + Rust 编译 + NSIS 打包
 npx vite --config vite.mock.config.ts
 ```
 
+## CI 质量门禁（.github/workflows/quality.yml）
+
+本页描述的构建配置在合入前由 `.github/workflows/quality.yml` 自动验证：触发条件为 `push` / `pull_request` / `workflow_dispatch`，同一分支的新推送通过 `concurrency`（组 `quality-${{ github.ref }}`，`cancel-in-progress: true`）取消仍在运行的旧运行。所有依赖与构建缓存统一落在仓库内 `target-tmp`——工作流级 `env.npm_config_cache` 指向 `target-tmp/npm-cache`，各 job 再用 `actions/cache` 恢复对应目录——与本地 `scripts/project-build-cache.ps1` 的口径一致。
+
+| Job | 覆盖内容 |
+| --- | --- |
+| `contract-and-frontend` | Node 22；先恢复 `target-tmp/npm-cache`（key 取 `hashFiles('**/package-lock.json')`，并以 `restore-keys` 前缀兜底），再跑契约 CLI 与 Config DTO 生成器自测、`--check` 快照校验，最后在 `tauri-app/frontend` 与 `android/frontend` 依次 `npm ci` → `npm run build`（内含类型检查）→ `npm test` |
+| `desktop-rust` | 桌面 Rust 单测、无头 core 构建与依赖边界断言（见下） |
+| `android-rust-cross` | 安卓 `aarch64-linux-android` 交叉编译检查（`cargo check --all-targets`），不涉及本页的前端构建，细节见 [Android 端前端构建](build-deployment-configuration-android-build.md) |
+
+`desktop-rust` 的每个 Rust 步骤都改用 `shell: pwsh`，先 dot-source `../../scripts/project-build-cache.ps1` 并执行 `Use-ProjectBuildCache -Target desktop`（把 `CARGO_TARGET_DIR` 指向 `target-tmp/cargo/desktop`、`CARGO_HOME` 指向 `target-tmp/cargo-home`）与 `Use-ProjectMSVC`（导入 `vcvars64.bat` 的编译环境），再执行具体命令：
+
+```mermaid
+flowchart LR
+    A["checkout + dtolnay/rust-toolchain@stable"] --> B["恢复 target-tmp 下的桌面 Cargo 缓存"]
+    B --> C["dot-source scripts/project-build-cache.ps1<br/>Use-ProjectBuildCache -Target desktop + Use-ProjectMSVC"]
+    C --> D["cargo test<br/>桌面 Rust 单测"]
+    C --> E["cargo build --no-default-features<br/>--bin campus-login-core"]
+    C --> F["cargo test --test core_dependency_boundary<br/>含 cargo tree 的依赖边界断言"]
+```
+
+- 缓存路径为 `target-tmp/cargo/desktop`、`target-tmp/cargo-home/registry`、`target-tmp/cargo-home/git`，key 取 `hashFiles('**/Cargo.lock')`，并以 `restore-keys` 前缀兜底。
+- `cargo build --no-default-features --bin campus-login-core` 断言无头核心在关闭默认特性时仍可构建，即**不得解析 Tauri** 运行时。
+- `cargo test --test core_dependency_boundary` 是依赖边界断言（内部含 `cargo tree`），防止桌面专属依赖渗入共享协议核。
+- CI **不经过** `scripts/cargo-pcore.ps1`：Runner 上以 `project-build-cache.ps1` 统一缓存位置即可，P 核亲和性只服务于本地开发（见 [Cargo 编译工具链](build-deployment-configuration-cargo-tooling.md)）。
+
 ## 与其他模块的关系
 
 - 上游编排：[构建部署总览](build-deployment-configuration.md)、[版本与发布配置](build-deployment-configuration-release.md)。
 - 并列平台：[Android 端前端构建](build-deployment-configuration-android-build.md)（同一套 Vite/TS 思路的 Android 变体）。
-- 编译加速：[Cargo 编译工具链](build-deployment-configuration-cargo-tooling.md)（`scripts/cargo-pcore.ps1` 把 cargo 编译限制在 P 核）。
+- 编译加速：[Cargo 编译工具链](build-deployment-configuration-cargo-tooling.md)（`scripts/cargo-pcore.ps1` 把 cargo 编译限制在 P 核；CI 与发布入口则用 `scripts/project-build-cache.ps1` 把 Cargo/npm 缓存收敛到仓库内 `target-tmp`）。
 - 前端业务实现：[桌面端入口与 mock](desktop-frontend-entrypoint-mocks.md)（`main.tsx` 与 `tauri-mock.js`）、[桌面端 hooks](desktop-frontend-hooks.md)、[桌面端账号管理](desktop-frontend-account-management.md)、[桌面端网络管理](desktop-frontend-network-management.md)、[桌面端监控](desktop-frontend-monitoring.md)、[桌面端设置](desktop-frontend-settings.md)、[桌面端共享 UI 组件](desktop-frontend-shared-ui-components.md)、[桌面端工具库](desktop-frontend-utilities-libraries.md)。
 - 后端协作：前端产物通过 `frontendDist` 嵌入 Tauri WebView，与 [桌面端命令层](desktop-backend-commands.md)、[桌面端应用生命周期](desktop-backend-app-lifecycle.md) 通信。

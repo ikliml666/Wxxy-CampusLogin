@@ -3,6 +3,7 @@ title: cargo 编译工具链（P 核约束）
 type: module
 source_files:
   - scripts/cargo-pcore.ps1
+  - scripts/project-build-cache.ps1
 tags: []
 generated_by: fsoft-native
 fsoft_page: build_deployment_configuration/build_deployment_configuration_cargo_tooling.md
@@ -28,7 +29,7 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_cargo_
 - 桌面端完整发布构建（前端 + Tauri 打包 + 产物归集 + SHA256 校验文件）由 `tauri-app/build.ps1` 负责，见 [桌面端构建](build-deployment-configuration-desktop-build.md)。
 - Android 端 APK 打包与 Gradle/Kotlin 交叉编译由 `android/build-apk.ps1`（模板 `android/build-apk.template.ps1`）与 `android/build-frontend.ps1` 负责，见 [Android 构建](build-deployment-configuration-android-build.md) 与 [Android 插件](build-deployment-configuration-android-plugins.md)。
 - 发布版本号、`[profile.release]` 与打包配置的权威来源见 [发布配置](build-deployment-configuration-release.md)。
-- CI 中 Rust 侧的校验（`cargo test`）由 `.github/workflows/quality.yml` 的 `desktop-rust` job 执行，**不经过**本脚本。
+- CI 中 Rust 侧的校验（`cargo test`）由 `.github/workflows/quality.yml` 的 `desktop-rust` job 执行，**不经过**本脚本；安卓 Rust 工程的 `aarch64-linux-android` 交叉编译检查（`cargo check --all-targets`）由同一工作流的 `android-rust-cross` job 承担，同样不经过本脚本。
 
 ## 架构与调用位置
 
