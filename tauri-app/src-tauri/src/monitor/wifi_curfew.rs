@@ -645,13 +645,10 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
             notify_curfew_issue_once_per_day(
                 app_handle,
                 "WiFi 列表刷新失败",
-                "Windows 拒绝了 WLAN 扫描，将每分钟重试。请开启定位服务及本应用位置权限；未连接或当前网络需断开时，会先按已保存 profile 尝试直连",
+                "Windows 拒绝了 WLAN 扫描，将每分钟重试。请开启定位服务及本应用位置权限；期间会按已保存的放行 profile 尝试直连",
             );
-            // WlanConnect(profile) 不受位置管控。只在当前无连接或本就该断开时
-            // 降级直连，避免看不见目标却反复打断一个允许保留的中立网络。
-            if current.is_some() && !blocked {
-                return;
-            }
+            // WlanConnect(profile) 不受位置管控。扫描不可用时仍按分钟尝试
+            // 已保存的放行网络；当前连着中立网络也不能绕过放行目标。
             crate::log_debug!(
                 "wifi_curfew",
                 "使用已保存放行 profile 降级直连，等待系统确认目标是否可用"

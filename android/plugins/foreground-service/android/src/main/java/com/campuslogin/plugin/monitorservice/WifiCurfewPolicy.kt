@@ -18,6 +18,11 @@ internal object WifiCurfewPolicy {
         raw.lineSequence().firstOrNull()?.trim() == "exit=0" &&
             raw.lineSequence().any { it.startsWith("Network Id") }
 
+    /** 非整数或负 ID 不可能对应系统网络，清除它们不会跳过任何真实配置的恢复。 */
+    fun invalidNetIds(recorded: Set<String>): Set<String> = recorded.filter { raw ->
+        raw.toIntOrNull()?.let { id -> id < 0 } ?: true
+    }.toSet()
+
     /** 只有成功读取系统列表后才能把缺失 netId 判为已删除；列表不可用不得清空 WAL。 */
     fun staleNetIds(recorded: Set<String>, validNetIds: Set<Int>?): Set<String> {
         if (validNetIds == null) return emptySet()

@@ -4,13 +4,14 @@
 
 **缺陷修复**：
 
-- Windows 在窗口内以 30 秒巡检拍为底座、每分钟执行一次真实 `WlanScan + WlanGetAvailableNetworkList`，只连接“当前可见 ∩ 已保存 ∩ 放行名单”的候选；失败目标只冷却 60 秒，下一分钟重新进入候选。扫描受位置权限拒绝时明确通知并持续重试；仅在无连接或当前网络本就该断开时，降级用不受扫描位置管控的 `WlanConnect(profile)` 尝试已保存放行网络。
+- Windows 在窗口内以 30 秒巡检拍为底座、每分钟执行一次真实 `WlanScan + WlanGetAvailableNetworkList`，只连接“当前可见 ∩ 已保存 ∩ 放行名单”的候选；失败目标只冷却 60 秒，下一分钟重新进入候选。扫描受位置权限拒绝时明确通知并持续重试，同时用不受扫描位置管控的 `WlanConnect(profile)` 按分钟尝试已保存放行网络；当前连接的是中立网络也不会绕过放行目标。
 - 断开名单中的已保存 profile 逐条取消自动连接：先同步持久化原连接模式，再改手动；保存失败绝不改系统。已有恢复快照也会幂等校正被用户或崩溃遗留的自动模式。出窗、关闭功能及重启后的首轮巡检都按快照恢复，每成功一条立即收缩磁盘记录，失败项持续保留重试。
 - 安卓只断开命中名单的当前连接，不再回落关闭整片 WiFi；放行候选按 60 秒节奏轮转重试，墙钟回拨不抑制重试。所有系统网络修改前先同步写恢复日志，连接确认后立即用 `disableOthers=false` 收回连带禁用，断开名单在窗口内保持禁用、出窗统一恢复。
 - 安卓冷启动首拍强制对账持久化网络状态；出窗 `restore-failed`、JNI/任务失败或异常返回都会保留跨拍重试标记，弱信号结果不再覆盖恢复失败。系统已删除的陈旧 netId 只有在成功读取 `list-networks` 后才从日志清除，避免无效 ID 让恢复永久失败；列表读取失败时绝不误清 WAL。Shizuku binder 异常后继续回落 root。
 - 前端新增 `restore-failed` 的可识别状态与英文提示，不再把恢复失败显示成未知动作。
+- 审核追加修复：同 SSID 多 netId 逐个尝试时，只有 `awaitSsid(target)` 确认连接后才从 WAL 移除目标，防止后续 `enableNetwork(true)` 把前一个已移出日志的配置永久禁用。损坏的非整数/负 netId 只清除无效日志项，不再让出窗恢复永久自锁；有效数字 ID 仍必须等系统列表读取成功才能按已删除处理。
 
-**验证**：新增测试先红后绿——Windows 缺少可见候选/分钟重试/WAL 函数时 `E0425`，安卓 `staleNetIds` 红测为 `Unresolved reference`。最终桌面 `cargo test`：lib 750 passed / 0 failed / 7 ignored，10 项依赖边界与其余集成断言通过；WiFi 专项 10 passed / 2 ignored。安卓 core host 24/24、Kotlin `WifiCurfewPolicyTest` 4/4、插件完整 `testDebugUnitTest` BUILD SUCCESSFUL；`cargo check --target aarch64-linux-android --all-targets` exit 0。双端 tsc 通过，安卓前端 68/68。本机真实 `WlanScan` 与 `WlanGetAvailableNetworkList` 均返回 5（位置权限拒绝），验证了可观察的失败原因，但没有伪称扫描成功；当前无 adb 设备，安卓系统 API 切换行为未做实机验收。
+**验证**：新增测试先红后绿——Windows 缺少可见候选/分钟重试/WAL 函数时 `E0425`，安卓 `staleNetIds` / `invalidNetIds` 红测为 `Unresolved reference`；多 netId 的 `switch_target_leaves_wal_only_after_connection_confirmation` 修复前按源码顺序断言失败、移动 WAL 收缩到连接确认后通过。最终桌面 `cargo test`：lib 750 passed / 0 failed / 7 ignored，10 项依赖边界与其余集成断言通过；WiFi 专项 10 passed / 2 ignored。安卓 core host 25/25、Kotlin `WifiCurfewPolicyTest` 4/4、插件完整 `testDebugUnitTest` BUILD SUCCESSFUL；`cargo check --target aarch64-linux-android --all-targets` exit 0。双端 tsc 通过，安卓前端 68/68。本机真实 `WlanScan` 与 `WlanGetAvailableNetworkList` 均返回 5（位置权限拒绝），验证了可观察的失败原因，但没有伪称扫描成功；当前无 adb 设备，安卓系统 API 切换行为未做实机验收。
 
 ### 依赖边界集成测试补 CRLF 行尾归一化：与 DTO 生成器同源缺陷（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
