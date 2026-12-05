@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "b3592e7819eb2374db9c6e44c929e9253455e975",
-    "headCommit": "46e5f10577e61bb1c4ee849d4d7f953042c63e2f"
+    "headCommit": "d0308090ce6c0038275f9515537c7fdd364603a8"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "b3592e7819eb2374db9c6e44c929e9253455e975",
-    "headCommit": "46e5f10577e61bb1c4ee849d4d7f953042c63e2f",
+    "headCommit": "d0308090ce6c0038275f9515537c7fdd364603a8",
     "committed": [
       "android/core-logic/src/wifi_curfew.rs",
       "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicy.kt",
@@ -28,12 +28,11 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "incremental",
+  "updateOutcome": "no_change",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "持久化基线 89246da 与本次 cw 基线 b3592e7 不同（以 cw 基线为准，未消费变化仍会并入）",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxak8ygk-8-native（67 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxakz0hf-9-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-05T15:35:36.400Z"
+  "updatedAt": "2026-12-05T15:42:06.509Z"
 }
