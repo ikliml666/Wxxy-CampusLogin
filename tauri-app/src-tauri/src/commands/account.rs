@@ -296,7 +296,10 @@ pub async fn create_account(
         Ok(()) => {
             crate::app::tray::refresh_tray_menu_state(&app_handle);
             crate::log_info!("account", "新建账号档案: {}", safe_name_for_log);
-            Ok(AccountResult::ok_with_account(safe_name_for_log, crate::config::model::Config::default()))
+            // 只回传"档案已创建"：新建不改主配置、不切换激活账号。
+            // 曾返回 Config::default() + 新建档案名，桌面端据此落地并落盘，
+            // 把用户当前配置整体清成默认值（2026-12 数据丢失缺陷）。
+            Ok(AccountResult::create_success())
         }
         Err(e) => Ok(AccountResult::err(&e)),
     }

@@ -8,6 +8,7 @@
 mod account_cmds;
 mod android_state;
 mod battery_cmds;
+mod command_error;
 mod campus_detect;
 mod config_state;
 mod core;

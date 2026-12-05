@@ -16,6 +16,27 @@
 - 包装脚本在 `tauri-app/src-tauri` 下输出「P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=12」；`pwsh scripts/cargo-pcore.ps1 check --lib` exit 0，输出 `Finished dev profile ...`；`cargo --version` 参数转发正确（exit 0）。
 - 20 crate 临时 workspace 实测：exit 0，采样到的 rustc affinity 全部为 `0xFFFF`（P 核），无 E 核任务；编译仅 0.49s，采样到的最大并发为 5，并行上限由全局 `build.jobs = 12` 与脚本 `jobs=12` 直接确认；独立审核先指出多 processor group 的掩码合并边界（本机不受影响），修复后重测以上数据。
 
+### P1/P2 架构深化：同源 DTO、共享前端边界、巡检状态收口与无 Tauri core（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：P0 已建立契约与持续验证基线，但双端配置/账号类型仍靠人工复制，前端纯规则与同构状态继续漂移，巡检会话状态散落，core 仍携带桌面 GUI 依赖，且保存失败与安卓新建账号存在真实契约缺陷。本次按垂直切片推进，不做大爆炸重写，也不恢复单实现 trait。
+
+**架构改进**：
+
+- 新增零依赖 `scripts/config-dto.mjs` 与 fixtures：分别以桌面 Rust `Config`、安卓 Rust `Settings` 和两端 `AccountResult` 为源生成 TypeScript DTO，`--check` 接入 CI；serde 默认值、迁移、完整 JSON 相等与 round-trip 锁定真实契约，保留平台字段差异。
+- 共享零平台依赖的 `checkWindow`、`cn`、日志 transport 与 `useAsyncLock` / `usePageIdle`；语义稳定的双端 `useConfigStore` 收敛为单一实现，各端 DTO、IPC、日志和主题适配经端内别名注入。原两端重复测试迁入共享测试并由双端各自执行，不是删测或放宽断言。
+- 巡检三个进程级会话静态迁入 `CheckSession`，原启动/停止/退出路径保持原子一次性；纯判定提取到 `check_decision.rs`，组合测试锁定刷新/退出行为。没有借清单强上大状态机。
+- `main.rs` 收敛为启动入口，helper 早退、RTSS、WebView2 环境变量与 runtime 顺序保持不变；bin 不再重复声明和运行整套 lib 测试。
+- `campus-login` 默认 `desktop-app` feature 隔离 Tauri/GUI，core bin 以 `--no-default-features` 构建时正常依赖树无 `tauri`，`tauri-build` 只作为 build-dependency；安卓 UI 进程仍走默认 feature并复用 `EventBus`/日志共享面（仅按 feature 门控，不按 `desktop` cfg）。自启凭据与计划任务适配拆分 `AppHandle` 和 core 路径，ProgramData 解析语义保持系统 API → 环境变量 → 固定路径。
+- 编译缓存全部收进仓库 `target-tmp`：新增 `scripts/project-build-cache.ps1` 统一设置 Cargo target/home、Gradle、npm 与编译 TEMP；`.cargo/config.toml` 的 `target-dir` 改为项目内相对路径，受控安卓入口同时显式导入 MSVC 环境。废弃「target 移出工作区规避 Low 完整性标签」旧决策——ACL 诊断证明当前工作区无该标签，真实失败是 MSVC 环境缺失与目标路径过长。
+- helper `set_metric` 编码/解码单点化并覆盖互逆与非法输入。
+
+**缺陷修复**：
+
+- 双端 `create_account` 成功只返回 `success: true`，不切账号、不把默认配置当当前配置应用；安卓 `AccountResult.config` 改强类型 `Settings` 并继续掩码密码/VPN 密文。真实浏览器验证账号列表 3→4 后当前账号仍为“主账号/24385214”。
+- `save_config` 结构化错误统一 `{ code, message }`；前端 API/store 立即解包，`success: false` 或 IPC 拒绝不再被当成保存成功清除 dirty，保留后端错误码与消息。
+
+**验证**：P0 契约 10/10、DTO 生成器 9/9 及两份 `--check` exit 0；桌面 25 文件 181/181、安卓 6 文件 68/68，双端 tsc 与生产构建通过；双端真实浏览器新建账号不覆盖当前配置。桌面 Rust 全量最终编辑后 746 passed / 0 failed / 6 ignored、bin 目标 0 测试，9 个集成套件全过，core 依赖边界 9/9；安卓 aarch64 `--all-targets` exit 0。隔离 worktree 路径达 143 字符，cc-rs/link.exe 在 260 字符上限处失败，验证在仓库内浅路径缓存副本上完成，最终缓存已移回 `target-tmp`；正式 checkout 路径短，不触发该上限。真机视觉、生物识别与 GitHub Actions 实际触发未验证。
+
 ### P0 跨端契约与持续验证基线：自动契约门禁、安卓解环与质量页、双端可信构建（2026-12-04，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
 **为什么**：架构审查确认主要差距在工程化底座而非业务协议核心：双端命令/事件靠人工同步，仓库没有 CI，安卓前端没有测试入口，身份适配器存在 eager cycle，手机质量胶囊可进入没有渲染分支的空白页，且打包入口可绕过 TypeScript 检查。本次只落地 P0 可信基线，不提前展开 P1/P2 重构。

@@ -13,8 +13,10 @@ use crate::network::adapter_cache::{
     get_adapters_cached, get_adapters_force, validate_adapter_name,
 };
 #[cfg(target_os = "windows")]
+#[cfg_attr(not(feature = "desktop-app"), allow(unused_imports))]
 use crate::network::subnet::is_private_campus_range;
 #[cfg(target_os = "windows")]
+#[cfg_attr(not(feature = "desktop-app"), allow(unused_imports))]
 use crate::network::discovery::is_blacklisted;
 use crate::network::discovery::{Adapter, new_command};
 use crate::platform::console_output::decode_console_bytes;
@@ -318,7 +320,7 @@ pub fn apply_mac_change_via_registry(
 }
 
 /// 尝试修改适配器 MAC 地址：管理员直写注册表，非管理员通过 --helper 提权重启自身
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "desktop-app"))]
 fn try_modify_mac(adapter: &Adapter, fake_mac: &str, _mac_dashed: &str) -> (bool, bool, Option<String>) {
     if crate::platform::elevation::is_admin() {
         match set_mac_via_registry(&adapter.guid, fake_mac) {
@@ -368,7 +370,7 @@ fn try_modify_mac(adapter: &Adapter, fake_mac: &str, _mac_dashed: &str) -> (bool
 }
 
 /// 对单个适配器执行 MAC 修改 + DHCP 释放/续租流程，返回结果 JSON
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "desktop-app"))]
 fn renew_adapter_with_mac(adapter: &Adapter) -> serde_json::Value {
     // T4.4.1: 虚拟适配器白名单过滤，跳过虚拟/软件网卡避免误操作
     if is_blacklisted(&adapter.name) {
@@ -501,7 +503,7 @@ fn renew_adapter_with_mac(adapter: &Adapter) -> serde_json::Value {
 /// 内部仍有虚拟网卡黑名单与非校园网子网跳过两层保护）
 /// 执行一次 MAC 重置 + DHCP 续租；若拿到的地址被系统判定为冲突（DAD=Duplicate），
 /// 换一个新 MAC 自动重试一次——继续用冲突地址会时通时断，比拿不到地址更难排查。
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "desktop-app"))]
 fn renew_with_conflict_retry(adapter: &Adapter) -> serde_json::Value {
     let first = renew_adapter_with_mac(adapter);
     let conflicted = first.get("ipConflict").and_then(|v| v.as_bool()).unwrap_or(false);
@@ -531,7 +533,7 @@ fn renew_with_conflict_retry(adapter: &Adapter) -> serde_json::Value {
     merged
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "desktop-app"))]
 pub fn dhcp_release_renew_all(targets: &[String]) -> Result<Vec<serde_json::Value>, String> {
     let adapters = get_adapters_cached()?;
     let targets: Vec<&Adapter> = adapters.iter()
@@ -546,7 +548,7 @@ pub fn dhcp_release_renew_all(targets: &[String]) -> Result<Vec<serde_json::Valu
     Ok(results)
 }
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "desktop-app"))]
 pub fn dhcp_release_renew_single(adapter_name: &str) -> Result<serde_json::Value, String> {
     let adapters = get_adapters_cached()?;
     let adapter = crate::network::find_by_name(&adapters, adapter_name)
@@ -555,7 +557,8 @@ pub fn dhcp_release_renew_single(adapter_name: &str) -> Result<serde_json::Value
 }
 
 // 非桌面无注册表 MAC 重置能力:返回 skipped 语义,保持 failure_tracker 调用点跨平台可用
-#[cfg(not(target_os = "windows"))]
+// 非 Windows 或 Windows 无 GUI 的 core 构建：无注册表/提权能力，返回 skipped 语义
+#[cfg(any(not(target_os = "windows"), not(feature = "desktop-app")))]
 pub fn dhcp_release_renew_single(_adapter_name: &str) -> Result<serde_json::Value, String> {
     Ok(serde_json::json!({
         "name": _adapter_name,

@@ -18,6 +18,12 @@ jobs:
       - name: 契约 CLI 自测（node:test）
         run: node --test scripts/test/check-contract.test.mjs
 
+      - name: Config DTO 生成器自测（node:test）
+        run: node --test scripts/test/config-dto.test.mjs
+
+      - name: Config DTO 快照校验（--check）
+        run: node scripts/config-dto.mjs --check shared/frontend/dto
+
       - name: 契约快照校验（--check）
         run: node scripts/check-contract.mjs --check contracts/tauri-contract.json
 

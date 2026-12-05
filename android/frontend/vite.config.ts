@@ -1,22 +1,35 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { defineConfig } from 'vite'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const dirname = path.dirname(fileURLToPath(import.meta.url))
+// 共享原语单点目录（仓库根 shared/frontend）：与桌面同构实现
+const sharedDir = path.resolve(dirname, '../../shared/frontend')
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: {
-      '@': path.resolve(dirname, './src'),
-    },
+    alias: [
+      { find: '@', replacement: path.resolve(dirname, './src') },
+      { find: '@shared', replacement: sharedDir },
+      // 共享文件在仓库根，裸导入显式指向本端依赖；Zustand/i18next
+      // 必须命中 ESM 文件，目录映射会退到无 create 命名导出的 CJS。
+      { find: 'clsx', replacement: path.resolve(dirname, 'node_modules/clsx') },
+      { find: 'tailwind-merge', replacement: path.resolve(dirname, 'node_modules/tailwind-merge') },
+      { find: /^zustand$/, replacement: path.resolve(dirname, 'node_modules/zustand/esm/index.mjs') },
+      { find: /^i18next$/, replacement: path.resolve(dirname, 'node_modules/i18next/dist/esm/i18next.js') },
+    ],
   },
   base: './',
   clearScreen: false,
   server: {
     port: 5174,
     strictPort: true,
+    // 显式放行仓库根共享目录（否则 dev 读共享目录 403）
+    fs: {
+      allow: [searchForWorkspaceRoot(process.cwd()), sharedDir],
+    },
     watch: {
       // IDE/工具原子保存会生成 .*.tmpdir 临时目录，Windows 上 fs.watch 盯到它即 EBUSY 闪退
       ignored: ['**/.*.tmpdir/**', '**/.*.tmpdir'],

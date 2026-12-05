@@ -626,6 +626,19 @@ pub fn masked_for_display(s: &Settings) -> serde_json::Value {
     serde_json::to_value(&m).unwrap_or(serde_json::Value::Null)
 }
 
+/// 与 masked_for_display 同规则，但返回强类型 Settings（AccountResult.config 用）。
+/// 敏感字段只在此处打码，调用方不得自行构造带明文的 Settings 出站。
+pub fn masked_for_display_typed(s: &Settings) -> Settings {
+    let mut m = s.clone();
+    if !m.password.is_empty() {
+        m.password = PASSWORD_MASK.to_string();
+    }
+    if !m.vpn_password_enc.is_empty() {
+        m.vpn_password_enc = PASSWORD_MASK.to_string();
+    }
+    m
+}
+
 /// 落盘后广播 config-changed(桌面 save_config_to_disk_encrypted 同语义):前端
 /// 依赖该事件同步 store,不广播则 UI 停留旧快照、后续保存会把后端新值覆盖回去。
 /// payload 为 { "config": 掩码后配置 }(双端前端契约 data.config);掩码必须复用
@@ -667,7 +680,7 @@ pub async fn save_config(
     app: tauri::AppHandle,
     config: Settings,
     clear_password: Option<bool>,
-) -> Result<(), String> {
+) -> Result<crate::self_service_cmds::CommandResult, crate::command_error::CommandError> {
     // 全程持配置 IO 锁:load→merge→save 整段与 switch/delete 等账号命令互斥,
     // 防止「save_config 读旧配置→账号命令落盘→save_config 用旧基线覆盖」的
     // 丢更新竞态(此前 save_config 是唯一不经锁的配置写路径)
@@ -676,9 +689,11 @@ pub async fn save_config(
     let dir = app
         .path()
         .app_data_dir()
-        .map_err(|e| format!("获取数据目录失败: {e}"))?;
-    let _xproc = config_lock_guard(&dir).await?;
-    let current = load_from(&dir, &bridge).await?;
+        .map_err(|e| crate::command_error::CommandError::config_save_failed(format!("获取数据目录失败: {e}")))?;
+    let _xproc = config_lock_guard(&dir).await
+        .map_err(|e| crate::command_error::CommandError::config_save_failed(format!("配置文件锁失败: {e}")))?;
+    let current = load_from(&dir, &bridge).await
+        .map_err(|e| crate::command_error::CommandError::config_save_failed(format!("读取当前配置失败: {e}")))?;
     let mut merged = config;
     merged.password =
         resolve_password_field(&merged.password, &current.password, clear_password == Some(true));
@@ -690,7 +705,8 @@ pub async fn save_config(
     // 出站运行时状态由监控写入，前端整份回传的是旧快照；不保留会让切换标记/运营商
     // 暂存被空值覆盖，夜切还原失去依据。
     merged.preserve_runtime_from(&current);
-    save_to(&dir, &bridge, &merged).await?;
+    save_to(&dir, &bridge, &merged).await
+        .map_err(|e| crate::command_error::CommandError::config_save_failed(format!("配置落盘失败: {e}")))?;
     let state = app.state::<crate::android_state::AndroidState>();
     if let Ok(mut cache) = state.config.lock() {
         *cache = Some(merged.clone());
@@ -701,7 +717,7 @@ pub async fn save_config(
     // 广播 config-changed(桌面同语义):否则前端 store 停留旧快照,后续任意保存
     // 会把后端刚落盘的值覆盖回去
     emit_config_changed(&app, &merged).await;
-    Ok(())
+    Ok(crate::self_service_cmds::CommandResult::ok())
 }
 
 /// 取当前配置(缓存优先,未命中读盘);供登录/自助服务等命令回退已存凭据。
@@ -832,6 +848,103 @@ mod tests {
             "旧默认单值载入时扩为三值(桌面 validate 同语义)"
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// 回归：legacy v0/v5/v7 关键迁移值。直接测 migrate_legacy_defaults 的内存逻辑，
+    /// 不依赖文件 IO 或真实 Keystore。
+    #[tokio::test]
+    async fn legacy_v0_v5_v7_关键迁移值() {
+        // v0: 间隔 15s→60s、老默认开关刷开、终点 0→1380、定时 0→1440、网关 10.2.127.254→10.1.1.1
+        let mut s = Settings {
+            config_schema_version: 0,
+            background_check_interval: 15_000,
+            auto_login_on_start: false,
+            enable_background_check: false,
+            auto_login_on_preparation: false,
+            enable_network_name_check: false,
+            skip_ttfb_in_latency: false,
+            skip_content_in_latency: false,
+            campus_check_end_minutes: 0,
+            background_check_idle_interval: 0,
+            scheduled_login_minutes: 0,
+            scheduled_logout_minutes: 0,
+            campus_gateway: "10.2.127.254".to_string(),
+            fixed_gateway: "10.2.127.254".to_string(),
+            ..Settings::default()
+        };
+        migrate_legacy_defaults(std::path::Path::new(""), &fake_bridge(), &mut s).await;
+        assert_eq!(s.config_schema_version, 8);
+        assert_eq!(s.background_check_interval, 60_000);
+        assert!(s.auto_login_on_start && s.enable_background_check && s.auto_login_on_preparation);
+        assert!(s.enable_network_name_check && s.skip_ttfb_in_latency && s.skip_content_in_latency);
+        assert_eq!(s.campus_check_end_minutes, 1380);
+        assert_eq!(s.background_check_idle_interval, 300_000);
+        assert_eq!(s.scheduled_login_minutes, 1440);
+        assert_eq!(s.scheduled_logout_minutes, 1440);
+        assert_eq!(s.campus_gateway, "10.1.1.1");
+        assert_eq!(s.fixed_gateway, "10.1.1.1");
+
+        // v5: 只走 v6/v7/v8，不回刷 <3 的老开关；质量间隔 60s→600s、夜切 false→true
+        let mut s5 = Settings {
+            config_schema_version: 5,
+            latency_test_interval: 60_000,
+            enable_night_operator_switch: false,
+            scheduled_login_minutes: 0,
+            ..Settings::default()
+        };
+        migrate_legacy_defaults(std::path::Path::new(""), &fake_bridge(), &mut s5).await;
+        assert_eq!(s5.config_schema_version, 8);
+        assert_eq!(s5.latency_test_interval, 600_000);
+        assert!(s5.enable_night_operator_switch);
+        assert_eq!(s5.scheduled_login_minutes, 1440);
+
+        // v7: 仅网关迁移，夜切/定时已迁移过不再变
+        let mut s7 = Settings {
+            config_schema_version: 7,
+            campus_gateway: "10.2.127.254".to_string(),
+            enable_night_operator_switch: false,
+            scheduled_login_minutes: 0,
+            ..Settings::default()
+        };
+        migrate_legacy_defaults(std::path::Path::new(""), &fake_bridge(), &mut s7).await;
+        assert_eq!(s7.campus_gateway, "10.1.1.1");
+        assert!(!s7.enable_night_operator_switch, "v7 已过夜切迁移，不得回刷");
+        assert_eq!(s7.scheduled_login_minutes, 0, "v7 已过定时迁移，不得回刷");
+    }
+
+    /// 契约 fixture：legacy v0/v5 JSON 必须能反序列化为 Settings 并按版本迁移。
+    #[test]
+    fn fixture_legacy_json_migrates_to_current() {
+        let v0_raw = include_str!("../../../contracts/fixtures/android-legacy-v0.json");
+        let mut v0: Settings = serde_json::from_str(v0_raw).expect("v0 fixture 必须可反序列化");
+        // 直接测内存迁移逻辑（host 可跑，不依赖 :core 盘的统一写口）
+        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        rt.block_on(migrate_legacy_defaults(std::path::Path::new(""), &fake_bridge(), &mut v0));
+        assert_eq!(v0.config_schema_version, 8);
+        assert_eq!(v0.background_check_interval, 60_000);
+        assert_eq!(v0.campus_check_end_minutes, 1380);
+        assert_eq!(v0.scheduled_login_minutes, 1440);
+        assert_eq!(v0.campus_gateway, "10.1.1.1");
+
+        let v5_raw = include_str!("../../../contracts/fixtures/android-legacy-v5.json");
+        let mut v5: Settings = serde_json::from_str(v5_raw).expect("v5 fixture 必须可反序列化");
+        rt.block_on(migrate_legacy_defaults(std::path::Path::new(""), &fake_bridge(), &mut v5));
+        assert_eq!(v5.config_schema_version, 8);
+        assert_eq!(v5.latency_test_interval, 600_000);
+        assert!(v5.enable_night_operator_switch);
+    }
+
+    #[test]
+    fn serde_roundtrip_全字段保持() {
+        let expected: serde_json::Value = serde_json::from_str(
+            include_str!("../../../contracts/fixtures/android-default.json"),
+        )
+        .expect("默认 fixture 必须是合法 JSON");
+        let actual = serde_json::to_value(Settings::default()).unwrap();
+        assert_eq!(actual, expected, "Rust 默认配置与契约 fixture 全字段漂移");
+
+        let back: Settings = serde_json::from_value(actual.clone()).unwrap();
+        assert_eq!(serde_json::to_value(back).unwrap(), actual, "round-trip 必须全字段保持");
     }
 
     #[test]

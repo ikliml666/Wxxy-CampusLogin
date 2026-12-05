@@ -14,6 +14,9 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 $root = $PSScriptRoot
 $frontendDir = Join-Path $root "frontend"
 $outDir = Join-Path $root "src-tauri\gen\android\app\build\outputs\apk\universal\release"
+. (Join-Path $root "..\scripts\project-build-cache.ps1")
+Use-ProjectBuildCache -Target android
+Use-ProjectMSVC
 
 # JAVA_HOME：必须由使用者配置（需要 JDK 17），不内置任何个人机器路径
 if (-not $env:JAVA_HOME) {

@@ -308,7 +308,7 @@ fn broadcast_config_changed(app_handle: &AppHandle, config: &Config) {
         let app_h = app_handle.clone();
         let cfg_snap = config.clone();
         std::thread::spawn(move || {
-            match crate::platform::core_autostart::refresh_core_config_if_changed(&app_h, &cfg_snap) {
+            match crate::platform::core_autostart_app::refresh_core_config_if_changed(&app_h, &cfg_snap) {
                 Some(Ok(())) => {}
                 Some(Err(e)) => {
                     crate::log_warn!("config", "无头核心凭据跟随更新失败: {}", e)

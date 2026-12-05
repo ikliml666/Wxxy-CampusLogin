@@ -1,7 +1,9 @@
 use std::time::Instant;
 use std::sync::Arc;
 use serde::Serialize;
+#[cfg(feature = "desktop-app")]
 use tauri::AppHandle;
+#[cfg(feature = "desktop-app")]
 use crate::infra::events::EventBus;
 
 pub use tokio_util::sync::CancellationToken;
@@ -619,6 +621,7 @@ pub async fn check_internet_access_with_if(
 /// 跳过 DNS/DoH 批次与 11 站 HTTPS 批次。供质量恶化复核轮使用——复核只需确认
 /// poor/bad 档位是否持续，全量 19 项外网目标会让单次恶化触发 3 倍外网流量。
 #[allow(clippy::too_many_arguments)] // 检测入口参数本就 7 个压线，轻量开关不值得一并打包重构
+#[cfg(feature = "desktop-app")]
 pub async fn check_network_quality_async(_adapter_name: &str, adapter_ip: &str, skip_ttfb: bool, skip_content: bool, fixed_gateway: &str, is_quitting: Arc<std::sync::atomic::AtomicBool>, app_handle: Option<&AppHandle>, lightweight: bool) -> NetworkQualityResult {
     let now = Instant::now();
 

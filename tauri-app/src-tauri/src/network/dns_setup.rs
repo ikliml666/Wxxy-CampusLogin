@@ -6,7 +6,7 @@
 //! 按调用方传入的目标适配器名单（resolve 后的主/副适配器）→ WiFi 走配置文件级、
 //! 有线走接口级 Win32 设置 → 注册全局 DoH 服务器（netsh dns add encryption）→ 清 DNS 缓存。
 
-#[cfg(target_os = "windows")]
+#[cfg(all(target_os = "windows", feature = "desktop-app"))]
 /// `targets` 为操作范围白名单（resolve 后的主/副适配器名）：只对这些适配器
 /// 设置 DNS/DoH，不再触碰系统里其他活跃适配器。全局 DoH 注册与 flushdns 不受名单限制。
 /// `family` 为优化目标："ipv4" 只写 v4、"ipv6" 只写 v6、"both"（默认）写 v4+v6 混合列表。

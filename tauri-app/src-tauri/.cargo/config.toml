@@ -4,11 +4,14 @@
 # 按用户指定固定为 12（比 P 核 16 线程少 4，给系统/交互留余量）。
 # 与用户级 ~/.cargo/config.toml 的全局 jobs=12 保持一致；本机专用配置。
 jobs = 12
-# 本机沙箱会给工作区树打 Low 完整性标签（Mandatory Label\Low (OI)(CI)(NW)），
-# 导致 target\ 下编译出的 build-script exe 以 Low IL 运行：无法写 %TEMP% 等非 Low
-# 对象 → cl 报 D8050「未能将命令行放入调试记录中」、cc-rs 报 os error 5。
-# 把 target 挪到标签树之外，使 build-script exe 以 Medium IL 运行。
-target-dir = 'E:\ik\Documents\trae_projects\cargo-target\campus-login'
+# 所有编译产物固定在仓库 target-tmp 内；相对路径以本 .cargo 的父目录解析。
+# 不再使用项目外的 cargo-target，也不写 C 盘临时编译缓存。
+target-dir = '../../target-tmp/cargo/desktop'
+
+[env]
+# cl / cc-rs 的响应文件同样留在项目内；force 覆盖 Windows 默认的系统 TEMP。
+TEMP = { value = '../../target-tmp/tmp', relative = true, force = true }
+TMP = { value = '../../target-tmp/tmp', relative = true, force = true }
 
 [profile.dev]
 opt-level = 0

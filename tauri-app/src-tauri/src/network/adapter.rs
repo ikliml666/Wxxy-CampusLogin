@@ -4,12 +4,17 @@
 //! 适配器发现已迁移到 `network::discovery`，缓存访问已迁移到 `network::adapter_cache`，
 //! DHCP/MAC 重置已迁移到 `network::dhcp`，子网/SSID/网关已迁移到 `network::subnet`。
 
+#[cfg_attr(not(feature = "desktop-app"), allow(unused_imports))]
 use std::sync::atomic::AtomicBool;
+#[cfg(all(desktop, feature = "desktop-app"))]
 use tauri::AppHandle;
 use crate::config::model::Config;
+#[cfg(all(desktop, feature = "desktop-app"))]
 use crate::infra::events::EventBus;
 // ensure_ethernet_ip_for_login 内部裸调用所需（原为 pub use 兼容层，现已扁平化到源模块）
+#[cfg_attr(not(feature = "desktop-app"), allow(unused_imports))]
 use crate::network::discovery::{Adapter, DisabledAdapter, new_command};
+#[cfg_attr(not(feature = "desktop-app"), allow(unused_imports))]
 use crate::network::adapter_cache::{get_adapters_force, poll_adapter_ip_quick};
 
 /// 按名称查找适配器
@@ -181,6 +186,7 @@ pub fn should_refresh_adapter_snapshot(adapters: &[Adapter], config: &Config, re
 }
 
 /// 尝试为登录作用域内无 IP 的有线卡续租；返回是否实际发起过续租，供调用方决定是否需要重查适配器。
+#[cfg(all(desktop, feature = "desktop-app"))]
 pub fn ensure_ethernet_ip_for_login(
     app_handle: &AppHandle,
     adapters: &[Adapter],

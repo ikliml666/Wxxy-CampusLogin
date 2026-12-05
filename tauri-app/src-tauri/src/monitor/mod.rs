@@ -16,3 +16,4 @@ pub mod outbound_failover;
 pub mod scheduled;
 pub mod wifi_curfew;
 pub mod dynamic_interval;
+pub mod check_decision;

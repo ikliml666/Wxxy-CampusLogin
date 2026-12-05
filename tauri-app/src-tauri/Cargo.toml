@@ -12,17 +12,43 @@ name = "campus_login_lib"
 crate-type = ["cdylib", "rlib"]
 
 # 无头登录核心：由 SYSTEM 计划任务在开机（未登录 Windows）时拉起，
-# 复用 lib 的协议/探测/DPAPI 纯函数，不依赖 tauri 运行时
+# 复用 lib 的协议/探测/DPAPI 纯函数，不依赖 tauri 运行时。
+# 无 required-features：`cargo build --no-default-features --bin campus-login-core`
+# 必须能在完全不解析 tauri 的情况下产出可执行文件（见 tests/core_dependency_boundary.rs）。
 [[bin]]
 name = "campus-login-core"
 path = "src/bin/campus-login-core.rs"
+
+# 桌面 GUI 主程序：依赖 Tauri 运行时/插件，关闭 desktop-app 时不可构建
+[[bin]]
+name = "campus-login"
+path = "src/main.rs"
+required-features = ["desktop-app"]
+
+[features]
+default = ["desktop-app"]
+# 桌面 GUI 壳开关。开启时 lib 声明 app/commands/helper/monitor/update 等 Tauri 面；
+# 关闭后 lib 只声明无头核心真正需要的协议面（account/auth/config/network/platform
+# 的 cross-platform 子模块 + campus/self_service/vpn/version），Tauri 及其插件
+# 作为 optional 依赖完全不进入依赖解析。
+desktop-app = [
+    "dep:tauri",
+    "dep:tauri-plugin-notification",
+    "dep:tauri-plugin-shell",
+    "dep:tauri-plugin-autostart",
+    "dep:tauri-plugin-global-shortcut",
+    "dep:tauri-plugin-single-instance",
+    "dep:webview2-com",
+    "dep:webview2-com-sys",
+]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico"] }
-tauri-plugin-notification = "2"
+# optional：仅 desktop-app feature 引入（core bin 构建时完全不解析）
+tauri = { version = "2", features = ["tray-icon", "image-png", "image-ico"], optional = true }
+tauri-plugin-notification = { version = "2", optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "time", "net", "macros", "io-util"] }
@@ -74,15 +100,15 @@ network-interface = "2"
 
 # 桌面专属插件:不参与安卓/iOS 构建(官方 updater 插件 README 同款写法)
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-shell = "2"
-tauri-plugin-autostart = "2"
-tauri-plugin-global-shortcut = "2"
-tauri-plugin-single-instance = "2"
+tauri-plugin-shell = { version = "2", optional = true }
+tauri-plugin-autostart = { version = "2", optional = true }
+tauri-plugin-global-shortcut = { version = "2", optional = true }
+tauri-plugin-single-instance = { version = "2", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 winreg = "0.52"
-webview2-com = "0.39"
-webview2-com-sys = "0.39"
+webview2-com = { version = "0.39", optional = true }
+webview2-com-sys = { version = "0.39", optional = true }
 windows-core = "0.62"
 windows = { version = "0.58", features = [
     "Win32_NetworkManagement_IpHelper",

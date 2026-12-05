@@ -17,6 +17,9 @@ pub struct CommandResult {
 }
 
 impl CommandResult {
+    pub fn ok() -> Self {
+        Self { success: true, message: None, data: None }
+    }
     pub fn ok_msg(msg: &str) -> Self {
         Self { success: true, message: Some(msg.to_string()), data: None }
     }

@@ -19,13 +19,70 @@ pub const CORE_TASK_NAME: &str = "CampusLoginCoreBoot";
 /// 无头核心二进制文件名（与桌面主程序同目录发布）。
 pub const CORE_EXE_NAME: &str = "campus-login-core.exe";
 
+/// 系统 ProgramData 目录（本 crate 内唯一解析点）。
+///
+/// 优先级与原提权代理目录完全一致：`SHGetKnownFolderPath(FOLDERID_ProgramData)`
+/// （系统权威来源，不受进程环境变量影响——提权 helper 与 SYSTEM 计划任务 worker
+/// 的环境未必带 PROGRAMDATA）→ `PROGRAMDATA` 环境变量 → 硬编码 `C:\ProgramData`；
+/// 前两者都要求绝对路径（Windows 语义：盘符前缀或 UNC 根）才采用。
+///
+/// `helper::proxy_base_dir` 复用本函数拼 `CampusLogin`，避免「代理目录」与
+/// 「核心目录」各自维护一份回退链而漂移。
+pub fn program_data_dir() -> std::path::PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        let from_known_folder = known_folder_programdata().filter(|p| validate_absolute_dir(p));
+        let from_env = std::env::var_os("PROGRAMDATA")
+            .map(std::path::PathBuf::from)
+            .filter(|p| validate_absolute_dir(p));
+        from_known_folder
+            .or(from_env)
+            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        // 本模块仅在 Windows 编译；保留分支供 program_data_dir 被跨平台代码引用时兜底
+        std::env::temp_dir()
+    }
+}
+
+/// 经 SHGetKnownFolderPath 读取 ProgramData 实际位置（已有 windows
+/// Win32_UI_Shell feature，不新增依赖）。
+#[cfg(target_os = "windows")]
+fn known_folder_programdata() -> Option<std::path::PathBuf> {
+    unsafe {
+        // windows 0.58 签名：SHGetKnownFolderPath(rfid, dwflags, htoken) -> Result<PWSTR>，
+        // 成功时返回的 PWSTR 由调用方 CoTaskMemFree 释放
+        let path_ptr = windows::Win32::UI::Shell::SHGetKnownFolderPath(
+            &windows::Win32::UI::Shell::FOLDERID_ProgramData,
+            windows::Win32::UI::Shell::KNOWN_FOLDER_FLAG(0),
+            windows::Win32::Foundation::HANDLE::default(),
+        )
+        .ok()?;
+        if path_ptr.is_null() {
+            return None;
+        }
+        let result = path_ptr.to_string().ok().map(std::path::PathBuf::from);
+        windows::Win32::System::Com::CoTaskMemFree(Some(path_ptr.as_ptr() as *const _));
+        result
+    }
+}
+
+/// 绝对路径校验（空串/相对路径一律不采用）。
+fn validate_absolute_dir(p: &std::path::Path) -> bool {
+    if !p.is_absolute() || p.as_os_str().is_empty() {
+        return false;
+    }
+    // Windows 语义：首个成分必须是盘符前缀（C:\）或根目录（\\\\server\\share）
+    matches!(
+        p.components().next(),
+        Some(std::path::Component::Prefix(_)) | Some(std::path::Component::RootDir)
+    )
+}
+
 /// 核心配置目录（`%ProgramData%\CampusLoginCore`，与提权代理目录平级）。
 pub fn core_dir() -> std::path::PathBuf {
-    crate::helper::proxy_base_dir()
-        .parent()
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"))
-        .join("CampusLoginCore")
+    program_data_dir().join("CampusLoginCore")
 }
 
 /// 核心配置文件路径。
@@ -127,97 +184,9 @@ pub fn core_autostart_enabled() -> bool {
     matches!(&output, Ok(o) if o.status.success())
 }
 
-/// 开启系统级自启：组装配置（机器作用域加密）→ 提权 worker 写配置文件 +
-/// 注册 BOOT 触发的 SYSTEM 计划任务。全程复用现有三级提权通道（代理优先，
-/// 无 UAC；首次注册代理时可能弹一次 UAC，属既有机制）。
-pub fn enable_core_autostart(cfg: &Config) -> Result<(), String> {
-    let core = build_core_config(cfg)?;
-    let arg = encode_core_config_arg(&core)?;
-    let result_name = crate::platform::helper_spawn::new_result_name();
-    let v = crate::platform::helper_spawn::spawn_elevated_helper(
-        "register_boot_task",
-        &[arg.as_str()],
-        &result_name,
-        std::time::Duration::from_secs(90),
-        true,
-    )?;
-    if v.get("success").and_then(|s| s.as_bool()).unwrap_or(false) {
-        Ok(())
-    } else {
-        Err(v
-            .get("message")
-            .and_then(|m| m.as_str())
-            .unwrap_or("注册系统级自启结果缺少 message")
-            .to_string())
-    }
-}
-
-/// 关闭系统级自启：提权 worker 删除计划任务 + 配置文件（密码密文随配置一并清除）。
-pub fn disable_core_autostart() -> Result<(), String> {
-    let result_name = crate::platform::helper_spawn::new_result_name();
-    let v = crate::platform::helper_spawn::spawn_elevated_helper(
-        "remove_boot_task",
-        &[],
-        &result_name,
-        std::time::Duration::from_secs(90),
-        true,
-    )?;
-    if v.get("success").and_then(|s| s.as_bool()).unwrap_or(false) {
-        Ok(())
-    } else {
-        Err(v
-            .get("message")
-            .and_then(|m| m.as_str())
-            .unwrap_or("移除系统级自启结果缺少 message")
-            .to_string())
-    }
-}
-
-/// 无头核心凭据跟随：配置落盘后检测核心关心的关键字段（账号/密码/运营商/
-/// 门户/适配器/静默窗）是否与上次写入 core-config.json 时一致，不一致则重写
-/// 配置并重注册任务（COM 注册幂等覆盖）。指纹文件存用户配置目录（仅 FNV-1a
-/// 摘要，不含明文）。账号或密码为空时无法重建核心配置，跳过（保持旧配置，
-/// 待用户在设置页重新保存完整凭据）。
-pub fn refresh_core_config_if_changed(app_handle: &tauri::AppHandle, cfg: &Config) -> Option<Result<(), String>> {
-    if !core_autostart_enabled() {
-        return None;
-    }
-    if cfg.user.trim().is_empty() || cfg.password.is_empty() {
-        return None;
-    }
-    let fingerprint = core_config_fingerprint(cfg);
-    let marker = core_config_marker_path(app_handle);
-    if let Ok(prev) = std::fs::read_to_string(&marker) {
-        if prev.trim() == fingerprint {
-            return None;
-        }
-    }
-    crate::log_info!("core_autostart", "核心凭据关键字段变化，重写无头核心配置");
-    let result = enable_core_autostart(cfg);
-    if result.is_ok() {
-        let _ = std::fs::write(&marker, &fingerprint);
-    }
-    Some(result)
-}
-
-/// 凭据指纹文件路径（用户配置目录，非 ProgramData——用户态可写）。
-fn core_config_marker_path(app_handle: &tauri::AppHandle) -> std::path::PathBuf {
-    crate::config::persist::get_data_dir(app_handle).join("core-config-fingerprint.txt")
-}
-
-/// 开启系统级自启成功后写入指纹，避免下一次 save_config 因指纹缺失多做一次重写。
-pub fn write_core_config_marker(app_handle: &tauri::AppHandle, cfg: &Config) {
-    let _ = std::fs::write(core_config_marker_path(app_handle), core_config_fingerprint(cfg));
-}
-
-/// 关闭系统级自启后清除指纹（下次重新开启时会重新写入）。
-pub fn clear_core_config_marker(app_handle: &tauri::AppHandle) {
-    let _ = std::fs::remove_file(core_config_marker_path(app_handle));
-}
-
 /// 核心配置关键字段指纹（FNV-1a 64）：仅做变更检测，非安全用途。
 /// 密码以明文参与摘要——DPAPI 机器作用域密文每次加密都不同，不能直接比密文。
-fn core_config_fingerprint(cfg: &Config) -> String {
+pub(crate) fn core_config_fingerprint(cfg: &Config) -> String {
     let windows = serde_json::to_string(&cfg.campus_check_windows).unwrap_or_default();
     let parts: [&str; 11] = [
         "v2",
@@ -298,6 +267,28 @@ mod tests {
         assert_eq!(decoded, core);
         // 密文可被机器作用域解密回明文（core 进程路径）
         assert_eq!(crate::account::crypto::decrypt_machine(&core.password_enc).unwrap(), "plain-pw");
+    }
+
+    /// ProgramData 候选路径合法性（原 helper::validate_programdata_path_rules 随实现迁来）：
+    /// 空串/相对路径/含 .. 的路径一律拒绝，盘符根与 UNC 根接受。
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn validate_absolute_dir_rules() {
+        assert!(validate_absolute_dir(std::path::Path::new(r"C:\ProgramData")));
+        assert!(validate_absolute_dir(std::path::Path::new(r"D:\")));
+        assert!(!validate_absolute_dir(std::path::Path::new("ProgramData")));
+        assert!(!validate_absolute_dir(std::path::Path::new(r"..\evil")));
+        assert!(!validate_absolute_dir(std::path::Path::new("")));
+    }
+
+    /// core_dir 与提权代理目录同级（ProgramData\CampusLoginCore），不随环境变量漂移。
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn core_dir_is_sibling_of_proxy_dir() {
+        let dir = core_dir();
+        assert!(dir.is_absolute(), "核心目录必须是绝对路径: {dir:?}");
+        assert!(dir.ends_with("CampusLoginCore"));
+        assert_eq!(dir.parent(), Some(program_data_dir().as_path()));
     }
 
     /// 账号/密码缺失时拒绝组装。

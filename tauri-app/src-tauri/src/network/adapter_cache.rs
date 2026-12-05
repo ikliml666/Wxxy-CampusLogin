@@ -4,6 +4,7 @@
 //! 缓存优化（读写锁、后台刷新）将在 T4.3 实施。
 
 #[cfg(desktop)]
+#[cfg_attr(not(feature = "desktop-app"), allow(unused_imports))]
 use crate::network::discovery::new_command;
 use crate::network::discovery::{Adapter, AdapterDetail, AdapterQueryResult, DisabledAdapter};
 use lazy_static::lazy_static;
@@ -229,7 +230,7 @@ pub fn validate_adapter_name(name: &str) -> Result<(), String> {
 /// 手动按钮路径传 true；监控循环自动启用路径按失败计数决定——首试传 false
 /// （兼容 CMSTPLUA 可用的环境，零打扰），重试传 true（CMSTPLUA 已被系统封堵时
 /// 弹 UAC 是唯一恢复通道），弹窗频率由调用方的退避阶梯限制。
-#[cfg(desktop)]
+#[cfg(all(desktop, feature = "desktop-app"))]
 pub fn enable_adapter(adapter_name: &str, allow_uac_prompt: bool) -> Result<(), String> {
     validate_adapter_name(adapter_name)?;
 
@@ -426,6 +427,7 @@ const CACHE_REFRESH_INTERVAL_SECS: u64 = 4;
 /// 每 4 秒主动刷新一次适配器缓存，保证缓存始终新鲜，避免调用方在缓存过期后同步等待。
 /// 刷新失败时记录日志并保留旧缓存，避免缓存雪崩。
 /// 通过 BackgroundTaskManager 统一管理生命周期，shutdown 时自动取消。
+#[cfg(all(desktop, feature = "desktop-app"))]
 pub fn start_cache_refresh_task(
     task_manager: &crate::infra::task_manager::BackgroundTaskManager,
 ) -> Result<(), String> {
