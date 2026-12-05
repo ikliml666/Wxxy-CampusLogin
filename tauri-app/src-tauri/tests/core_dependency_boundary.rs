@@ -12,8 +12,14 @@
 
 use std::process::Command;
 
+/// Windows runner 按 CRLF checkout 源码，多行字面量里的 \n 会与 \r\n 失配。
+/// 只在读取入口归一化行尾，断言原文与严格性不变。
+fn lf(src: &str) -> String {
+    src.replace("\r\n", "\n")
+}
+
 fn manifest() -> String {
-    include_str!("../Cargo.toml").to_string()
+    lf(include_str!("../Cargo.toml"))
 }
 
 fn bin_section(name: &str) -> String {
@@ -74,7 +80,7 @@ fn core_bin_has_no_required_features_and_main_bin_is_gated() {
 
 #[test]
 fn desktop_shell_modules_are_feature_gated_in_lib_rs() {
-    let source = include_str!("../src/lib.rs");
+    let source = lf(include_str!("../src/lib.rs"));
     for module in ["app", "commands", "helper", "monitor", "update"] {
         let needle = format!(
             r##"#[cfg(all(desktop, feature = "desktop-app"))]
@@ -93,7 +99,7 @@ pub mod {module};"##
 
 #[test]
 fn platform_core_autostart_stays_outside_the_gui_feature() {
-    let source = include_str!("../src/platform/mod.rs");
+    let source = lf(include_str!("../src/platform/mod.rs"));
     let core_line = source
         .lines()
         .position(|l| l.trim() == "pub mod core_autostart;")
@@ -161,12 +167,12 @@ fn build_script_skips_tauri_build_without_the_gui_feature() {
 fn android_shared_surface_uses_feature_only_gating() {
     // 安卓 crate 走 path 依赖并调用这些符号；若按 all(desktop, ...) 门控，安卓
     // （desktop=false）会直接编译失败——这里钉住「共用面只按 feature 门控」。
-    let quality = include_str!("../src/network/quality.rs");
+    let quality = lf(include_str!("../src/network/quality.rs"));
     assert!(
         quality.contains("#[cfg(feature = \"desktop-app\")]\npub async fn check_network_quality_async("),
         "check_network_quality_async 是安卓共用面，不得叠 desktop 门控"
     );
-    let logger = include_str!("../src/infra/logger.rs");
+    let logger = lf(include_str!("../src/infra/logger.rs"));
     for f in ["pub fn read_recent_logs(", "pub fn clear_logs("] {
         let needle = format!("#[cfg(feature = \"desktop-app\")]\n{f}");
         assert!(

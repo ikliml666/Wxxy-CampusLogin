@@ -1,3 +1,11 @@
+### 依赖边界集成测试补 CRLF 行尾归一化：与 DTO 生成器同源缺陷（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：三个真机测试修复后 CI 的 `desktop-rust` 走到后续 `core_dependency_boundary` 步骤，暴露 3/10 用例失败（`desktop_shell_modules_are_feature_gated_in_lib_rs`、`platform_core_autostart_stays_outside_the_gui_feature`、`android_shared_surface_uses_feature_only_gating`），本机全过。根因与之前的 `config-dto.mjs` 同源：Windows runner 按 `core.autocrlf=true` 把源码 checkout 成 CRLF，测试用 `include_str!` 读入后拿含 `\n` 的多行字面量断言匹配，遇到 `\r\n` 失配。
+
+**缺陷修复**：`tauri-app/src-tauri/tests/core_dependency_boundary.rs` 新增 `lf(src)`（只把真实 `\r\n` 归一化为 `\n`），`manifest()` 与 4 处多行断言的 `include_str!`（lib.rs、platform/mod.rs、quality.rs、logger.rs）改走 `lf()`；断言原文与严格性不变。其余 5 处 `include_str!` 都是单行断言或按 `.lines()` 处理（`str::lines()` 自动剥 `\r`），无需改动。
+
+**验证**：CRLF 模拟（把 4 个源文件转 CRLF）与 LF 恢复后各跑 `cargo test --test core_dependency_boundary`，均 10 passed / 0 failed / 0 ignored；修复前 CI 3 failed 的三处断言在 CRLF 下变绿。
+
 ### 桌面真机测试补齐环境守卫：CI runner 不再因缺少真实网卡/GBK 页假红（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
 **为什么**：`quality` 新 run 47499614737 中 `desktop-rust` 的 `cargo test --lib` 743 passed / 3 failed / 6 ignored，三个失败都是本机通过、CI runner 假红的环境依赖测试，与 CRLF 修复无关：`真机当前出口双目标绑源探测` 在 `quality.rs:904` 的 `find(...).unwrap()` 上 panic（runner 无真实出口网卡）；`gbk_bytes_decode_to_expected_keyword` 在 `console_output.rs:92` 把 GBK 字节按英文 OEM 页解成乱码而非中文；`read_interface_metrics_smoke` 在 `metric.rs:82` 对虚拟网卡的空跃点表断言失败。
