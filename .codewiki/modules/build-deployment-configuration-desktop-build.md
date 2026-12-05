@@ -9,6 +9,7 @@ source_files:
   - tauri-app/frontend/vitest.config.ts
   - tauri-app/package.json
   - tauri-app/frontend/vite.mock.config.ts
+  - .github/workflows/quality.yml
 tags: []
 generated_by: fsoft-native
 fsoft_page: build_deployment_configuration/build_deployment_configuration_desktop_build.md
@@ -233,5 +234,6 @@ npx vite --config vite.mock.config.ts
 
 - 上游编排：[构建部署总览](build-deployment-configuration.md)、[版本与发布配置](build-deployment-configuration-release.md)。
 - 并列平台：[Android 端前端构建](build-deployment-configuration-android-build.md)（同一套 Vite/TS 思路的 Android 变体）。
+- 编译加速：[Cargo 编译工具链](build-deployment-configuration-cargo-tooling.md)（`scripts/cargo-pcore.ps1` 把 cargo 编译限制在 P 核）。
 - 前端业务实现：[桌面端入口与 mock](desktop-frontend-entrypoint-mocks.md)（`main.tsx` 与 `tauri-mock.js`）、[桌面端 hooks](desktop-frontend-hooks.md)、[桌面端账号管理](desktop-frontend-account-management.md)、[桌面端网络管理](desktop-frontend-network-management.md)、[桌面端监控](desktop-frontend-monitoring.md)、[桌面端设置](desktop-frontend-settings.md)、[桌面端共享 UI 组件](desktop-frontend-shared-ui-components.md)、[桌面端工具库](desktop-frontend-utilities-libraries.md)。
 - 后端协作：前端产物通过 `frontendDist` 嵌入 Tauri WebView，与 [桌面端命令层](desktop-backend-commands.md)、[桌面端应用生命周期](desktop-backend-app-lifecycle.md) 通信。

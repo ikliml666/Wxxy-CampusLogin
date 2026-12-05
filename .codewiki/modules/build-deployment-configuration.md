@@ -62,6 +62,8 @@ source_files:
   - tauri-app/src-tauri/src/config/wifi_curfew.rs
   - tauri-app/src-tauri/src/version.rs
   - tauri-app/src-tauri/src/config/check_window.rs
+  - scripts/cargo-pcore.ps1
+  - .github/workflows/quality.yml
 tags: []
 generated_by: fsoft-native
 fsoft_page: build_deployment_configuration.md
@@ -123,6 +125,10 @@ flowchart TD
     P2 --> AG
     P3 --> AG
 
+    PCORE["scripts/cargo-pcore.ps1<br/>cargo 绑定 P 核 + 限制 jobs"]
+    PCORE -.->|包装 cargo 命令| DTS
+    PCORE -.->|包装 cargo 命令| ATS
+
     TC -.->|读 version 行| DBUILD
     VJ -.->|检查更新弹窗| DESK
     VJ -.->|检查更新弹窗| AND
@@ -138,12 +144,13 @@ flowchart TD
 | 安卓 release 档在 workspace 根声明 | `android/src-tauri/Cargo.toml` 的 `[profile.release]`（fat LTO、codegen-units=1、strip） | path 依赖不会继承桌面 crate 的 profile；不声明则 `.so` 体积近两倍 |
 | 手写插件 include 持久化 | `android/src-tauri/gen/android/settings.gradle` | Tauri CLI 每次重生成 `tauri.settings.gradle` 且会漏掉 path 依赖插件，曾导致 `ClassNotFoundException` |
 | release 包即用 debug.keystore 签名 | `gen/android/app/build.gradle.kts` 的 `signingConfigs` | 个人分发；构建产出即发布物，免去 zipalign/apksigner 后处理 |
+| 编译期绑定 P 核 | `scripts/cargo-pcore.ps1` | 混合架构（P 核 + E 核）CPU 上调度器会把 rustc 线程派到 E 核；包装脚本设 affinity + `CARGO_BUILD_JOBS`，无需在每个 crate 目录放 `.cargo/config.toml` |
 
 ---
 
 ## 子模块划分
 
-本模块按构建链横向切分为四个子模块（每个含详细文档页）：
+本模块按构建链横向切分为五个子模块（每个含详细文档页）：
 
 ### 1. 版本与发布治理（[build_deployment_configuration_release.md](build-deployment-configuration-release.md)）
 - `version.json`：应用内更新流的版本号（`v2.4.4`）与面向用户的 release notes 文案，同时供桌面与安卓端的检查更新命令读取；其 `sha256_checksum` 字段被安卓端用于 APK 下载完整性校验（见 android_backend_update 的 `VersionFile`）。
@@ -166,6 +173,11 @@ flowchart TD
 - 插件之间唯一的 Gradle 模块依赖：`network-bind` 的 `android/build.gradle.kts` 追加 `implementation(project(":tauri-plugin-campus-monitor-service"))`，复用 monitor-service 的 `CurfewShell`（Shizuku/root）shell 通道写 `Settings.Global`，与守则共用同一个 `UserService` 连接；Cargo 侧无对应依赖。
 - 各插件暴露的命令清单与 `settings.gradle` include 的对应关系。
 
+### 5. Cargo 编译工具链（[build_deployment_configuration_cargo_tooling.md](build-deployment-configuration-cargo-tooling.md)）
+- `scripts/cargo-pcore.ps1`：混合架构（P 核 + E 核）Windows 上的 cargo 包装脚本——用 `GetLogicalProcessorInformationEx` 枚举物理核并以 `LTP_PC_SMT` 标志识别 P 核，把 P 核逻辑处理器掩码设为当前进程的 affinity（`cargo` 及 `rustc` 子进程继承），同时把 `CARGO_BUILD_JOBS` 设为 P 核逻辑线程数；参数原样转发给 `cargo`、退出码透传。同构 CPU 或多 processor group 时只限制 jobs、不改 affinity。
+- 仅支持 64 位 PowerShell（`GROUP_AFFINITY` 结构布局与位数相关）；不声明 `param`，保证 `--release`、`--lib` 等 cargo 参数不被误解析；`$PSNativeCommandUseErrorActionPreference = $false` 让 native 命令失败走 `$LASTEXITCODE` 透传。
+- 用法：在目标 crate 目录下执行 `pwsh scripts/cargo-pcore.ps1 check --all-targets`、`pwsh scripts/cargo-pcore.ps1 build --release`。
+
 ---
 
 ## 构建数据流
@@ -185,6 +197,7 @@ sequenceDiagram
     TG->>Cargo: tauri_build::build() + 注入 APP_VERSION
     TG->>Cargo: cargo build（dev 档）
     Note over TG: 打包时 beforeBundleCommand：<br/>cargo build --release --bin campus-login-core<br/>并拷贝到 binaries/ 占位路径
+    Note over Cargo: 本机可改用 pwsh scripts/cargo-pcore.ps1 包装 cargo<br/>（混合架构 CPU 上限定 P 核与 CARGO_BUILD_JOBS）
 
     Note over Dev,Gradle: 安卓端打包（android/）
     Dev->>NPM: cd android/frontend && npm run build

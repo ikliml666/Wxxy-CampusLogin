@@ -64,6 +64,8 @@ source_files:
   - tauri-app/src-tauri/src/monitor/outbound_failover.rs
   - tauri-app/src-tauri/src/monitor/wifi_curfew.rs
   - tauri-app/src-tauri/src/monitor/internet_status.rs
+  - android/frontend/src/auth/identityVerification.test.ts
+  - android/frontend/src/auth/identityVerification.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_auth.md

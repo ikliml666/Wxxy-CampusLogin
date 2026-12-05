@@ -43,6 +43,7 @@ source_files:
   - tauri-app/frontend/src/account/useAccount.ts
   - tauri-app/frontend/src/account/useOperatorBind.ts
   - tauri-app/frontend/src/account/validators.ts
+  - android/frontend/src/shared/mobileTabRegistry.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_shared_components.md

@@ -169,6 +169,7 @@
 - [[modules/android-backend-tauri-commands|android_backend_tauri_commands 模块]]
 - [[modules/android-backend-tauri-state-storage|android_backend_tauri_state_storage 状态与持久化层]]
 - [[modules/android-frontend-hooks|android_frontend_hooks（安卓前端 Hook 与状态管理层）]]
+- [[modules/build-deployment-configuration-cargo-tooling|cargo 编译工具链（P 核约束）]]
 - [[modules/android-frontend-settings-use-settings|使用设置 Hook（useSettings）]]
 - [[modules/build-deployment-configuration-release|发布版本管理与版本配置（Release / Version Configuration）]]
 - [[modules/android-plugins-foreground-service|安卓前台服务保活插件（android_plugins_foreground_service）]]

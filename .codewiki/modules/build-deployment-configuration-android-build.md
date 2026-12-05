@@ -22,7 +22,7 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_androi
 
 本模块负责安卓端（`android/` 目录）的整套构建配置：从前端 Vite/TypeScript 工具链，到 Rust Cargo 工程，再到 Gradle 生成工程、签名策略与产物命名。它是连接「桌面端共享协议核心」与「安卓原生工程」的构建桥梁——安卓端通过 `path` 依赖直接复用桌面端 `tauri-app/src-tauri` 的协议逻辑，前端则是一套独立但同构的 React 19 + Vite 6 工程。
 
-与本模块并列的子域：[Android 插件工程配置](build-deployment-configuration-android-plugins.md) 负责三个手写 Tauri 插件（foreground-service / keystore / network-bind）各自的 Rust 与 Gradle 构建；[发布配置](build-deployment-configuration-release.md) 管理双端版本号与 `version.json`；[桌面端构建配置](build-deployment-configuration-desktop-build.md) 描述桌面端工具链。顶层概览见 [构建与部署配置](build-deployment-configuration.md)。
+与本模块并列的子域：[Android 插件工程配置](build-deployment-configuration-android-plugins.md) 负责三个手写 Tauri 插件（foreground-service / keystore / network-bind）各自的 Rust 与 Gradle 构建；[发布配置](build-deployment-configuration-release.md) 管理双端版本号与 `version.json`；[桌面端构建配置](build-deployment-configuration-desktop-build.md) 描述桌面端工具链；[Cargo 编译工具链](build-deployment-configuration-cargo-tooling.md) 描述 `scripts/cargo-pcore.ps1` 这类 cargo 包装脚本。顶层概览见 [构建与部署配置](build-deployment-configuration.md)。
 
 ---
 

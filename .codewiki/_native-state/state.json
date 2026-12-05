@@ -2,49 +2,17 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "dbb4452a66fceaf05eff334ec16c3f07fad9aff9",
-    "headCommit": "f5cd66675a31e4795b9248357ec1fae3fc217368"
+    "baseCommit": "f5cd66675a31e4795b9248357ec1fae3fc217368",
+    "headCommit": "095e4a1d49aad17def6ac15bccaa8e110fbcc839"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "dbb4452a66fceaf05eff334ec16c3f07fad9aff9",
-    "headCommit": "f5cd66675a31e4795b9248357ec1fae3fc217368",
+    "baseCommit": "f5cd66675a31e4795b9248357ec1fae3fc217368",
+    "headCommit": "095e4a1d49aad17def6ac15bccaa8e110fbcc839",
     "committed": [
-      ".github/workflows/quality.yml",
-      "android/README.md",
-      "android/build-apk.template.ps1",
-      "android/build-frontend.ps1",
-      "android/frontend/package-lock.json",
-      "android/frontend/package.json",
-      "android/frontend/src/App.tsx",
-      "android/frontend/src/account/selfServiceState.ts",
-      "android/frontend/src/auth/identityVerification.test.ts",
-      "android/frontend/src/auth/identityVerification.ts",
-      "android/frontend/src/components/layout/BottomNav.tsx",
-      "android/frontend/src/face/faceVerifyStore.ts",
-      "android/frontend/src/hooks/tauriApi.ts",
-      "android/frontend/src/mobileTabs.test.tsx",
-      "android/frontend/src/settings/SettingsPanel.tsx",
-      "android/frontend/src/shared/mobileTabRegistry.ts",
-      "android/frontend/vitest.config.mjs",
       "changelogs/CHANGELOG_v2.4.5.md",
-      "contracts/tauri-contract.json",
-      "scripts/check-contract.mjs",
-      "scripts/test/check-contract.test.mjs",
-      "scripts/test/fixtures/android-lib.rs",
-      "scripts/test/fixtures/android-tauriApi.ts",
-      "scripts/test/fixtures/desktop-startup.rs",
-      "scripts/test/fixtures/desktop-tauriApi.ts",
-      "scripts/test/fixtures/emit-android/events.rs",
-      "scripts/test/fixtures/emit-desktop/events.rs",
-      "scripts/test/fixtures/emit-to.rs",
-      "scripts/test/fixtures/rust-lifetime.rs",
-      "scripts/test/fixtures/stale-snapshot.json",
-      "scripts/test/fixtures/two-macros.rs",
-      "scripts/test/fixtures/valid-snapshot.json",
-      "tauri-app/frontend/package-lock.json",
-      "tauri-app/frontend/package.json",
-      "tauri-app/frontend/src/lib/dock-lens.travel.test.tsx"
+      "scripts/cargo-pcore.ps1",
+      "tauri-app/src-tauri/.cargo/config.toml"
     ],
     "staged": [],
     "unstaged": [],
@@ -57,11 +25,12 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "no_change",
+  "updateOutcome": "incremental",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx90c2o0-3-native（66 个文件）"
+    "持久化基线 dbb4452 与本次 cw 基线 f5cd666 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx9rvmrj-0-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-04T13:16:36.716Z"
+  "updatedAt": "2026-12-05T02:21:41.846Z"
 }
