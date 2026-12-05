@@ -1,3 +1,17 @@
+### 桌面真机测试补齐环境守卫：CI runner 不再因缺少真实网卡/GBK 页假红（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：`quality` 新 run 47499614737 中 `desktop-rust` 的 `cargo test --lib` 743 passed / 3 failed / 6 ignored，三个失败都是本机通过、CI runner 假红的环境依赖测试，与 CRLF 修复无关：`真机当前出口双目标绑源探测` 在 `quality.rs:904` 的 `find(...).unwrap()` 上 panic（runner 无真实出口网卡）；`gbk_bytes_decode_to_expected_keyword` 在 `console_output.rs:92` 把 GBK 字节按英文 OEM 页解成乱码而非中文；`read_interface_metrics_smoke` 在 `metric.rs:82` 对虚拟网卡的空跃点表断言失败。
+
+**缺陷修复**：按 `e3e8494b`「只读真机测试进默认套件、环境不满足则显式跳过而非失败」的既有决策补齐缺失的守卫，产品代码零改动：
+
+- `network/quality.rs`：`current_outbound_v4()` / `get_adapters_cached()` / 出口网卡查找改 `let-else` 守卫，无真实出口即打印原因并返回；有出口时 `assert!(ok, "当前出口双目标绑源 HTTPS 均失败")` 原样保留。
+- `platform/console_output.rs`：按 `GetOEMCP()` 判断，仅 GBK 族页（936/54936）断言还原为「配置文件」，其他 OEM 页只验证解码非空；GBK 还原能力由既有 `charset_gbk_forces_code_page_936`（硬编码 936、与系统页无关）无条件覆盖。
+- `platform/metric.rs`：选择器由 `adapters.first()` 改为 `find(|a| !a.ip.is_empty())`（与 `ip_conflict.rs:77` 同口径，避免选到 Down/无 IP 网卡在本机也空转）；虚拟/未配置网卡的跃点表为空时打印原因并返回，非空时 `assert!(family ∈ {AF_INET, AF_INET6})` 原样保留。
+
+**独立审查后修正**：`console_output.rs` 非 GBK 分支原 `assert!(!decoded.is_empty())` 对非空输入恒真，改为 `assert_ne!(decoded, "配置文件")`，可证伪「函数忽略系统 OEM 页硬编码 936」的回归。`metric.rs` 的 `rows.is_empty()` 守卫不收回为严格断言——`metric.rs:24` 已文档化「GUID 无匹配行时返回空表」是合法返回，虚拟网卡空表不是产品缺陷；本机仍由筛 IP 后的非空分支严格执行 family 断言。
+
+**验证**：本机 `cargo test --lib -- --exact` 三测试 3 passed / 0 failed / 749 filtered out；全量 `cargo test --lib` 746 passed / 0 failed / 6 ignored，与历史基线一致。CI 上的三个 panic 点均被对应守卫覆盖。
+
 ### CI 首次云端运行修复：CRLF 行尾归一化与纯文档提交跳过（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
 **为什么**：推送到 GitHub 后 `quality` workflow 首次真实触发，`contract-and-frontend` job 的 Config DTO 自测失败——Windows runner 按 `core.autocrlf=true` 把源码与生成物 checkout 成 CRLF，而 `scripts/config-dto.mjs` 的 `docFor` 正则 `(.*)$` 遇到尾部 `\r` 失配，把 doc comment 读成空；`--check` 逐字节比较更把纯行尾差异误判为字段漂移，5 份 DTO 全部假红。本地 `core.autocrlf=input` 一直掩盖了这个缺陷。触发本次 run 的 `3ec37b38` 还是 CodeWiki 自动编译产物的纯文档提交，本来就不该跑全套测试。

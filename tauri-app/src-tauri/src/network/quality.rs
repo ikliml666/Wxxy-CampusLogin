@@ -899,9 +899,20 @@ mod tests {
     #[cfg(target_os = "windows")]
     #[test]
     fn 真机当前出口双目标绑源探测() {
-        let current = crate::platform::best_route::current_outbound_v4().unwrap();
-        let adapters = crate::network::get_adapters_cached().unwrap();
-        let adapter = adapters.iter().find(|adapter| adapter.name == current.alias).unwrap();
+        // 只读真机测试：无物理默认路由/校园网的环境（CI runner）按既有约定显式跳过，
+        // 而非 unwrap panic。环境满足时下面的双目标绑源断言照常严格执行。
+        let Ok(current) = crate::platform::best_route::current_outbound_v4() else {
+            println!("跳过：本机无可用物理默认路由");
+            return;
+        };
+        let Ok(adapters) = crate::network::get_adapters_cached() else {
+            println!("跳过：无法枚举适配器缓存");
+            return;
+        };
+        let Some(adapter) = adapters.iter().find(|adapter| adapter.name == current.alias) else {
+            println!("跳过：当前出口 {} 不在适配器列表中", current.alias);
+            return;
+        };
         let started = std::time::Instant::now();
         let ok = crate::infra::async_util::block_on_sync(super::check_internet_access_with_if(
             &adapter.ip,
