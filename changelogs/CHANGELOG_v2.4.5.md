@@ -1,3 +1,15 @@
+### CI 首次云端运行修复：CRLF 行尾归一化与纯文档提交跳过（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：推送到 GitHub 后 `quality` workflow 首次真实触发，`contract-and-frontend` job 的 Config DTO 自测失败——Windows runner 按 `core.autocrlf=true` 把源码与生成物 checkout 成 CRLF，而 `scripts/config-dto.mjs` 的 `docFor` 正则 `(.*)$` 遇到尾部 `\r` 失配，把 doc comment 读成空；`--check` 逐字节比较更把纯行尾差异误判为字段漂移，5 份 DTO 全部假红。本地 `core.autocrlf=input` 一直掩盖了这个缺陷。触发本次 run 的 `3ec37b38` 还是 CodeWiki 自动编译产物的纯文档提交，本来就不该跑全套测试。
+
+**缺陷修复**：
+
+- 新增 2 条红测试先复现 CI 失败：`CRLF 行尾下 doc comment 与 LF 解析一致` 与 `CRLF 行尾的生成物不得被 --check 误判为字段漂移`，修复前 11 条中 2 条红、修复后 11/11 绿；字段真漂移仍能让 `--check` exit 1，门禁未被放宽。
+- `config-dto.mjs` 在 `parseStruct`、`docFor` 与 `--check` 比较入口用 `toLf` 归一化行尾，生成物仍固定输出 LF，不归一化写入字节。CI 日志里的两个断言（`'' !== '用户名文档'`、`'' !== '验证总开关'`）对应的实际值已恢复。
+- `.github/workflows/quality.yml` 的 `push` 与 `pull_request` 均加 `paths-ignore`：`.codewiki/**`、`CodeWiki.md`、`changelogs/**` 与根级纯文档（AGENTS/README/LICENSE/THIRD-PARTY/dsh-git-worktree-issues），`workflow_dispatch` 仍可手动全量跑。脚本、workflow 自身、源码或 lock 文件变化都不在忽略列表，照常触发。
+
+**验证**：在仓库浅路径副本上把 672 个文本文件批量转成 CRLF 模拟 Windows runner checkout，四条门禁全部 exit 0（契约测试、DTO 测试 11/11、`--check` DTO、契约快照）；字段漂移红测 exit 1。PyYAML 解析 workflow 得 3 个 job 与两组 paths-ignore（各 8 条）。
+
 ### Rust 编译限制在 P 核：jobs 全局固定 12 并新增 affinity 包装脚本（2026-12-05，分支 feat/sess-session-6c8b875c-d965-486a-a277-30882583--cargo-pcore-jobs）
 
 **为什么**：桌面 crate 的 `.cargo/config.toml` 原为 `jobs = -1`，即按逻辑处理器数启动 rustc。本机 i7-12800HX 是 8 P 核（16 线程）+ 8 E 核（8 线程）共 24 逻辑线程，cargo 默认起 24 个任务，其中 8 个落到 E 核；混合架构下 E 核成为整批编译的短板，线程数超过 P 核容量带来的调度与缓存压力反而拖慢编译。用户要求编译全部跑在 P 核，且不要因进程过多溢出到 E 核；随后明确要求把并行数进一步降至 12（比 P 核 16 线程少 4，给系统与交互留余量），并设置为用户级全局生效，使本机所有 Rust 项目默认都受该上限约束。

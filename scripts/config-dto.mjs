@@ -30,8 +30,13 @@ const FIELD_ATTRS = new Set(["rename", "alias", "default", "serialize_with", "de
 const ALLOWED_RENAME_ALL = new Set(["camelCase", "snake_case"])
 const snakeToCamel = (s) => s.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase())
 
+// 行尾归一化：Windows checkout（core.autocrlf=true）会把仓库里的 LF 源码与 DTO
+// 全部转成 CRLF。doc 正则的 `(.*)$` 遇到尾部 \r 会失配，`--check` 逐字节比较更会
+// 把纯行尾差异误判为字段漂移。只在解析与比较的入口归一化为 LF，不改生成物字节。
+const toLf = (s) => s.replace(/\r\n?/g, "\n")
+
 function docFor(src, fieldName) {
-  const lines = src.split("\n")
+  const lines = toLf(src).split("\n")
   const idx = lines.findIndex((l) => new RegExp("\\bpub\\s+" + fieldName + "\\s*:").test(l))
   if (idx < 0) return ""
   const docs = []
@@ -45,6 +50,7 @@ function docFor(src, fieldName) {
 }
 
 export function parseStruct(src, name, opts = {}) {
+  src = toLf(src)
   const clean = stripComments(src, "rust")
   const structIdx = clean.indexOf("pub struct " + name)
   if (structIdx < 0) throw new Error("找不到 struct " + name)
@@ -215,7 +221,7 @@ function main(argv) {
   for (const [name, content] of Object.entries(files)) {
     const p = path.join(dir, name)
     if (!fs.existsSync(p)) { diffs.push(name + ": 缺失"); continue }
-    if (fs.readFileSync(p, "utf8") !== content) diffs.push(name + ": 字段/属性已漂移，请重新 --write")
+    if (toLf(fs.readFileSync(p, "utf8")) !== content) diffs.push(name + ": 字段/属性已漂移，请重新 --write")
   }
   if (diffs.length) { console.error("[check] DTO 漂移:"); for (const d of diffs) console.error("  - " + d); return 1 }
   console.log("[check] DTO 一致 ✓")

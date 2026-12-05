@@ -25,6 +25,30 @@ test('rename_all=camelCase 与 doc comment 生成正确', async () => {
   assert.equal(result.fields[0].doc, '用户名文档')
 })
 
+test('CRLF 行尾下 doc comment 与 LF 解析一致（Windows checkout 不丢 doc）', async () => {
+  const { parseStruct } = await import('../config-dto.mjs')
+  const lf = fs.readFileSync(fixture('rename-all.rs'), 'utf8')
+  const crlf = lf.replace(/\n/g, '\r\n')
+  const a = parseStruct(lf, 'Simple')
+  const b = parseStruct(crlf, 'Simple')
+  assert.deepEqual(b.fields.map((f) => f.json), a.fields.map((f) => f.json))
+  assert.equal(b.fields[0].doc, '用户名文档', 'CRLF 下 doc comment 不得丢失')
+})
+
+test('CRLF 行尾的生成物不得被 --check 误判为字段漂移', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'config-dto-crlf-'))
+  try {
+    const out = path.join(dir, 'out')
+    fs.mkdirSync(out, { recursive: true })
+    const write = run(['--write', out, ...common])
+    assert.equal(write.status, 0, write.stderr)
+    const file = path.join(out, 'DesktopConfig.ts')
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/\n/g, '\r\n'))
+    const check = run(['--check', out, ...common])
+    assert.equal(check.status, 0, '行尾差异不是字段漂移：' + check.stdout + check.stderr)
+  } finally { fs.rmSync(dir, { recursive: true, force: true }) }
+})
+
 test('逐字段 rename/alias/default 与嵌套类型生成正确', async () => {
   const { parseStruct } = await import('../config-dto.mjs')
   const result = parseStruct(fs.readFileSync(fixture('explicit-rename.rs'), 'utf8'), 'Explicit')
