@@ -37,5 +37,9 @@ class WifiCurfewPolicyTest {
         assertTrue(WifiCurfewPolicy.staleNetIds(recorded, validNetIds = null).isEmpty())
         assertFalse(WifiCurfewPolicy.successfulNetworkListing("exit=1\npermission denied\n"))
         assertTrue(WifiCurfewPolicy.successfulNetworkListing("exit=0\nNetwork Id SSID Security\n"))
+        assertEquals(
+            setOf("bad", "-2"),
+            WifiCurfewPolicy.invalidNetIds(setOf("0", "2", "bad", "-2")),
+        )
     }
 }

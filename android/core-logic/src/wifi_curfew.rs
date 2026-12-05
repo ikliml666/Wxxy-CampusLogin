@@ -43,4 +43,26 @@ mod tests {
         assert!(should_invoke(true, false, false));
         assert!(should_invoke(false, false, true));
     }
+
+    #[test]
+    fn switch_target_leaves_wal_only_after_connection_confirmation() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
+        );
+        let Ok(src) = std::fs::read_to_string(path) else {
+            return;
+        };
+        let start = src.find("for (id in entry.netIds)").expect("缺少多 netId 切换循环");
+        let block = &src[start..];
+        let end = block.find("recoverSwitchDisabled(").expect("缺少切换后恢复");
+        let block = &block[..end];
+        let confirmed = block.find("awaitSsid(target)").expect("缺少连接确认");
+        let removed = block
+            .find("removeSwitchDisabled(id)")
+            .expect("缺少确认后的 WAL 收缩");
+        assert!(
+            confirmed < removed,
+            "确认前移除 WAL 会让后续 enableNetwork(true) 永久禁用前一个 netId"
+        );
+    }
 }

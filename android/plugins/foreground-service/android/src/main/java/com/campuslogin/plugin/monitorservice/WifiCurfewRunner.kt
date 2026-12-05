@@ -168,14 +168,14 @@ class WifiCurfewRunner(private val context: Context) {
                         tried.add("「$target」netId=$id 通道没有返回结果")
                         continue
                     }
-                    if (out == "ok") {
+                    if (out == "ok" && awaitSsid(target)) {
+                        // 只有确认目标已连接才能移出 WAL；同 SSID 的下一个 netId
+                        // 若继续 enableNetwork(true)，会再次禁用本次未确认的配置。
                         if (!removeSwitchDisabled(id)) {
                             tried.add("「$target」netId=$id 切换日志收缩失败，将按原快照恢复")
                         }
-                        if (awaitSsid(target)) {
-                            connected = true
-                            break
-                        }
+                        connected = true
+                        break
                     }
                     tried.add("「$target」netId=$id 未连上（$out）")
                 }
@@ -429,22 +429,24 @@ class WifiCurfewRunner(private val context: Context) {
         }
         if (rawIds.isEmpty()) return null
         val staleIds = WifiCurfewPolicy.staleNetIds(rawIds, validNetIds)
+        val invalidIds = WifiCurfewPolicy.invalidNetIds(rawIds)
         val remaining = rawIds.toMutableSet()
         val parts = mutableListOf<String>()
         var allOk = true
         for (raw in rawIds) {
+            if (raw in invalidIds) {
+                remaining.remove(raw)
+                if (!persistNetIdJournal(netIdKey, remaining)) allOk = false
+                parts.add("dropInvalid($raw)")
+                continue
+            }
             if (raw in staleIds) {
                 remaining.remove(raw)
                 if (!persistNetIdJournal(netIdKey, remaining)) allOk = false
                 parts.add("forgetDeleted($raw)=>ok")
                 continue
             }
-            val id = raw.toIntOrNull()
-            if (id == null) {
-                allOk = false
-                parts.add("invalidNetId($raw)")
-                continue
-            }
+            val id = raw.toInt()
             val enabled = CurfewShell.enableSavedNetwork(context, id, false)
             parts.add("enableSavedNetwork(" + id + ", false) => " + brief(enabled))
             if (enabled == null || !enabled.startsWith("ok")) {
@@ -528,22 +530,24 @@ class WifiCurfewRunner(private val context: Context) {
         val ids = prefs.getStringSet(KEY_SWITCH_DISABLED, emptySet()).orEmpty()
         if (ids.isEmpty()) return null
         val staleIds = WifiCurfewPolicy.staleNetIds(ids, validNetIds)
+        val invalidIds = WifiCurfewPolicy.invalidNetIds(ids)
         val remaining = ids.toMutableSet()
         val parts = mutableListOf<String>()
         var allOk = true
         for (raw in ids) {
+            if (raw in invalidIds) {
+                remaining.remove(raw)
+                if (!persistNetIdJournal(KEY_SWITCH_DISABLED, remaining)) allOk = false
+                parts.add("dropInvalid($raw)")
+                continue
+            }
             if (raw in staleIds) {
                 remaining.remove(raw)
                 if (!persistNetIdJournal(KEY_SWITCH_DISABLED, remaining)) allOk = false
                 parts.add("forgetDeleted($raw)=>ok")
                 continue
             }
-            val id = raw.toIntOrNull()
-            if (id == null) {
-                allOk = false
-                parts.add("invalidNetId($raw)")
-                continue
-            }
+            val id = raw.toInt()
             if (keepBlocked && id in blockedIds) continue
             val out = CurfewShell.enableSavedNetwork(context, id, false)
             parts.add("reenable($id)=>" + brief(out))
