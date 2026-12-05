@@ -82,14 +82,19 @@ mod tests {
     #[cfg(target_os = "windows")]
     fn gbk_bytes_decode_to_expected_keyword() {
         let gbk = [0xC5u8, 0xE4, 0xD6, 0xC3, 0xCE, 0xC4, 0xBC, 0xFE];
-        // 本机若为 UTF-8 模式，GBK 字节也是非法 UTF-8，仍走 OEM 解码；
-        // 但 OEM 页在本机是 65001，会解出 U+FFFD —— 此时只验证不 panic。
+        // decode_console_bytes 按系统 OEM 页解码：只有 GBK 族代码页（936/54936）
+        // 才能把 GBK 字节还原为中文。65001 会解出 U+FFFD，英文 OEM 页（CI runner）
+        // 会解成合法但非中文的字符串——两者都是正确行为，按只读真机测试约定
+        // 跳过中文断言，不判失败。GBK 还原能力由 charset_gbk_forces_code_page_936
+        // （硬编码 936，与系统页无关）无条件覆盖。
         let decoded = decode_console_bytes(&gbk);
-        if decoded.contains('\u{FFFD}') {
-            // OEM 页为 65001 的系统：GBK 无法还原，仅保证无 panic 且无静默截断
-            assert!(!decoded.is_empty());
-        } else {
+        let oem = unsafe { windows::Win32::Globalization::GetOEMCP() };
+        if oem == 936 || oem == 54936 {
             assert_eq!(decoded, "配置文件");
+        } else {
+            // 非 GBK 页下若函数忽略系统 OEM 页而硬编码 936，会错误解出中文——
+            // 这是可证伪的真实回归，比只验证非空更有判定力。
+            assert_ne!(decoded, "配置文件");
         }
     }
 
