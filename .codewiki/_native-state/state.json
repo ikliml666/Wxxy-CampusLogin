@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "ad85f7c58cdde6950a04663d55de036b491f9350",
-    "headCommit": "ed1ce240e7c227cacb81865627ab107cba597934"
+    "headCommit": "32ac0110d74438ba09672d0bd59ef640f1224773"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "ad85f7c58cdde6950a04663d55de036b491f9350",
-    "headCommit": "ed1ce240e7c227cacb81865627ab107cba597934",
+    "headCommit": "32ac0110d74438ba09672d0bd59ef640f1224773",
     "committed": [
       "changelogs/CHANGELOG_v2.4.5.md",
       "scripts/cargo-pcore.ps1",
@@ -25,11 +25,11 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "incremental",
+  "updateOutcome": "no_change",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx9tm13o-3-native（67 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx9tqaas-4-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-05T02:58:53.541Z"
+  "updatedAt": "2026-12-05T02:59:29.784Z"
 }
