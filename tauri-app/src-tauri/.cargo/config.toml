@@ -1,5 +1,8 @@
 [build]
-jobs = -1
+# i7-12800HX 为 8 P 核（16 线程）+ 8 E 核（8 线程），共 24 逻辑线程。
+# jobs=-1 会起 24 个 rustc，8 个落到 E 核并成为整批编译的短板；固定为 P 核线程数。
+# 本机专用配置；可移植场景（其他机器 / CI）用 scripts/cargo-pcore.ps1 动态探测。
+jobs = 16
 # 本机沙箱会给工作区树打 Low 完整性标签（Mandatory Label\Low (OI)(CI)(NW)），
 # 导致 target\ 下编译出的 build-script exe 以 Low IL 运行：无法写 %TEMP% 等非 Low
 # 对象 → cl 报 D8050「未能将命令行放入调试记录中」、cc-rs 报 os error 5。

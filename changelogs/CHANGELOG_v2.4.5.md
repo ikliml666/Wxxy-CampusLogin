@@ -1,3 +1,19 @@
+### Rust 编译限制在 P 核：jobs 固定 16 并新增 affinity 包装脚本（2026-12-05，分支 feat/sess-session-6c8b875c-d965-486a-a277-30882583--cargo-pcore-jobs）
+
+**为什么**：桌面 crate 的 `.cargo/config.toml` 原为 `jobs = -1`，即按逻辑处理器数启动 rustc。本机 i7-12800HX 是 8 P 核（16 线程）+ 8 E 核（8 线程）共 24 逻辑线程，cargo 默认起 24 个任务，其中 8 个落到 E 核；混合架构下 E 核成为整批编译的短板，线程数超过 P 核容量带来的调度与缓存压力反而拖慢编译。用户要求编译全部跑在 P 核，且不要因进程过多溢出到 E 核。
+
+**改了什么**：
+
+- `tauri-app/src-tauri/.cargo/config.toml`：`jobs = -1` → `jobs = 16`（8 P 核 × 2 线程），所有 cargo 调用默认并行度不超过 P 核逻辑线程数；注释注明这是本机专用配置，其他机器 / CI 用包装脚本动态探测；原有 target-dir 沙箱说明保持不变。
+- 新增 `scripts/cargo-pcore.ps1`：用 `GetLogicalProcessorInformationEx` 枚举物理核，按 `LTP_PC_SMT` 标志识别 P 核并得出亲和掩码（本机 0xFFFF，即逻辑处理器 0–15）；先把当前进程 affinity 设为该掩码再调用 cargo，rustc 子进程继承掩码，严格只使用 P 核；同时把 `CARGO_BUILD_JOBS` 设为 P 核线程数，使没有该 config 的 crate 目录（如安卓 crate）也不会起超过 P 核数量的任务。同构 CPU 不修改 affinity，仅按逻辑处理器数设置 jobs；多 processor group 机器跳过 affinity 设置，仅限制 jobs，避免跨 group 掩码误用。显式关闭 `$PSNativeCommandUseErrorActionPreference` 保证退出码透传，拒绝 32 位 PowerShell（affinity 结构按 x64 解析），cargo 参数原样转发。用法：`pwsh scripts/cargo-pcore.ps1 check --all-targets`（在目标 crate 目录下执行）。
+- 未改安卓端编译配置：本次调整针对本机混合架构的编译调度，`android/build-apk.ps1` 可直接改用该包装脚本；不属于需双端同步的前端 UI / IPC / 配置字段类通用改进。
+
+**验证**：
+
+- `__CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS=nightly cargo -Z unstable-options config get build.jobs` 输出 `build.jobs = 16`，确认配置被 cargo 读取。
+- 包装脚本在 `tauri-app/src-tauri` 下输出「P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=16」；`pwsh scripts/cargo-pcore.ps1 check --lib` exit 0，输出 `Finished dev profile ...`；`cargo --version` 参数转发正确（exit 0）。
+- 20 crate 临时 workspace 实测：最大并发 rustc 15（≤ 16），采样到的 rustc affinity 全部为 `0xFFFF`（P 核），无 E 核任务，exit 0；独立审核先指出多 processor group 的掩码合并边界（本机不受影响），修复后重测以上数据。
+
 ### P0 跨端契约与持续验证基线：自动契约门禁、安卓解环与质量页、双端可信构建（2026-12-04，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
 **为什么**：架构审查确认主要差距在工程化底座而非业务协议核心：双端命令/事件靠人工同步，仓库没有 CI，安卓前端没有测试入口，身份适配器存在 eager cycle，手机质量胶囊可进入没有渲染分支的空白页，且打包入口可绕过 TypeScript 检查。本次只落地 P0 可信基线，不提前展开 P1/P2 重构。
