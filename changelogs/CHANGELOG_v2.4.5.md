@@ -1,3 +1,17 @@
+### 双端 WiFi 就寝管控：分钟重连、自动连接禁用与崩溃恢复（2026-12-05，分支 fix/wifi-curfew-reconnect-restore）
+
+**为什么**：桌面端此前只枚举已保存 profile，不刷新附近网络；放行候选一旦连接失败就被记为本窗口永久失败，整夜不再尝试。快照又在 profile 改成手动之后才落盘，崩溃会留下无恢复依据的手动配置。安卓端此前先尝试放行网络，全部失败后可关闭整片 WiFi；切换失败目标永久抑制重试，且 `enableNetwork(netId, true)` 对其他已存网络的持久禁用没有及时收回。冷启动白天会跳过 Kotlin 恢复，出窗恢复失败后下一拍也会早退。
+
+**缺陷修复**：
+
+- Windows 在窗口内以 30 秒巡检拍为底座、每分钟执行一次真实 `WlanScan + WlanGetAvailableNetworkList`，只连接“当前可见 ∩ 已保存 ∩ 放行名单”的候选；失败目标只冷却 60 秒，下一分钟重新进入候选。扫描受位置权限拒绝时明确通知并持续重试；仅在无连接或当前网络本就该断开时，降级用不受扫描位置管控的 `WlanConnect(profile)` 尝试已保存放行网络。
+- 断开名单中的已保存 profile 逐条取消自动连接：先同步持久化原连接模式，再改手动；保存失败绝不改系统。已有恢复快照也会幂等校正被用户或崩溃遗留的自动模式。出窗、关闭功能及重启后的首轮巡检都按快照恢复，每成功一条立即收缩磁盘记录，失败项持续保留重试。
+- 安卓只断开命中名单的当前连接，不再回落关闭整片 WiFi；放行候选按 60 秒节奏轮转重试，墙钟回拨不抑制重试。所有系统网络修改前先同步写恢复日志，连接确认后立即用 `disableOthers=false` 收回连带禁用，断开名单在窗口内保持禁用、出窗统一恢复。
+- 安卓冷启动首拍强制对账持久化网络状态；出窗 `restore-failed`、JNI/任务失败或异常返回都会保留跨拍重试标记，弱信号结果不再覆盖恢复失败。系统已删除的陈旧 netId 只有在成功读取 `list-networks` 后才从日志清除，避免无效 ID 让恢复永久失败；列表读取失败时绝不误清 WAL。Shizuku binder 异常后继续回落 root。
+- 前端新增 `restore-failed` 的可识别状态与英文提示，不再把恢复失败显示成未知动作。
+
+**验证**：新增测试先红后绿——Windows 缺少可见候选/分钟重试/WAL 函数时 `E0425`，安卓 `staleNetIds` 红测为 `Unresolved reference`。最终桌面 `cargo test`：lib 750 passed / 0 failed / 7 ignored，10 项依赖边界与其余集成断言通过；WiFi 专项 10 passed / 2 ignored。安卓 core host 24/24、Kotlin `WifiCurfewPolicyTest` 4/4、插件完整 `testDebugUnitTest` BUILD SUCCESSFUL；`cargo check --target aarch64-linux-android --all-targets` exit 0。双端 tsc 通过，安卓前端 68/68。本机真实 `WlanScan` 与 `WlanGetAvailableNetworkList` 均返回 5（位置权限拒绝），验证了可观察的失败原因，但没有伪称扫描成功；当前无 adb 设备，安卓系统 API 切换行为未做实机验收。
+
 ### 依赖边界集成测试补 CRLF 行尾归一化：与 DTO 生成器同源缺陷（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
 **为什么**：三个真机测试修复后 CI 的 `desktop-rust` 走到后续 `core_dependency_boundary` 步骤，暴露 3/10 用例失败（`desktop_shell_modules_are_feature_gated_in_lib_rs`、`platform_core_autostart_stays_outside_the_gui_feature`、`android_shared_surface_uses_feature_only_gating`），本机全过。根因与之前的 `config-dto.mjs` 同源：Windows runner 按 `core.autocrlf=true` 把源码 checkout 成 CRLF，测试用 `include_str!` 读入后拿含 `\n` 的多行字面量断言匹配，遇到 `\r\n` 失配。

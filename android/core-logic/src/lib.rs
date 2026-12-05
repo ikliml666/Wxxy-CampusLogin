@@ -16,3 +16,4 @@ pub mod file_lock;
 pub mod notify;
 pub mod platform_sig;
 pub mod status;
+pub mod wifi_curfew;

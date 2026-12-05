@@ -557,9 +557,10 @@ async fn monitor_tick_loop(ctx: CoreCtx, interval_ms: u64, gen: u64) {
     }
 }
 
-/// 上一拍是否处于守则窗口。只在「窗口内」或「刚出窗口」才跨进程调 Kotlin，
-/// 白天稳定态不产生任何 JNI/Shizuku 开销（一次 Shizuku 绑定最长 8s 超时）。
-static CURFEW_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+/// 下一拍是否必须让 Kotlin 对账：窗口内、出窗待恢复或上次恢复失败。
+/// 新进程首拍强制对账，因为 SharedPreferences 可能仍有禁用网络待恢复。
+static CURFEW_RECONCILE_PENDING: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(campus_core_logic::wifi_curfew::STARTUP_RECONCILE_REQUIRED);
 
 /// WiFi 就寝守则单拍：判定在共享纯函数里，真正的 `cmd wifi` 动作在 Kotlin
 /// （WifiCurfewRunner）。跨进程调用是阻塞的，走 spawn_blocking。
@@ -589,7 +590,7 @@ async fn run_wifi_curfew(ctx: &CoreCtx) {
         settings.night_restore_minutes,
     );
     let active = in_window || preparing;
-    let was_active = CURFEW_ACTIVE.swap(active, Ordering::Relaxed);
+    let reconcile_pending = CURFEW_RECONCILE_PENDING.swap(active, Ordering::Relaxed);
     // INFO 级：就寝守则到点必须可追溯，debug 会被 log_module_levels 过滤掉
     campus_login_lib::log_info!(
         "monitor",
@@ -606,7 +607,7 @@ async fn run_wifi_curfew(ctx: &CoreCtx) {
     // 交给 Kotlin 每拍判（Kotlin 在窗口内会自己跳过弱信号，不与守则抢动作）。
     // 此前弱信号检查被这行早退吞掉，只有 WiFi 事件触发的旁路能跑到它。
     let weak_enabled = settings.wifi_curfew_weak_rssi < 0;
-    if !active && !was_active && !weak_enabled {
+    if !campus_core_logic::wifi_curfew::should_invoke(active, reconcile_pending, weak_enabled) {
         return;
     }
     let payload = serde_json::json!({
@@ -625,11 +626,39 @@ async fn run_wifi_curfew(ctx: &CoreCtx) {
         platform.run_wifi_curfew()
     })
     .await;
-    match outcome {
-        Ok(Ok(raw)) => campus_login_lib::log_info!("monitor", "WiFi 守则: {raw}"),
-        Ok(Err(e)) => campus_login_lib::log_error!("monitor", "WiFi 守则执行失败: {e}"),
-        Err(e) => campus_login_lib::log_error!("monitor", "WiFi 守则任务失败: {e}"),
-    }
+    let restore_failed = match outcome {
+        Ok(Ok(raw)) => {
+            campus_login_lib::log_info!("monitor", "WiFi 守则: {raw}");
+            match serde_json::from_str::<serde_json::Value>(&raw)
+                .ok()
+                .and_then(|v| v.get("action").and_then(|a| a.as_str()).map(str::to_owned))
+                .as_deref()
+            {
+                Some("restore-failed") => true,
+                Some(_) => false,
+                None => {
+                    campus_login_lib::log_error!("monitor", "WiFi 守则返回缺少 action，保留恢复重试");
+                    true
+                }
+            }
+        }
+        Ok(Err(e)) => {
+            campus_login_lib::log_error!("monitor", "WiFi 守则执行失败: {e}");
+            true
+        }
+        Err(e) => {
+            campus_login_lib::log_error!("monitor", "WiFi 守则任务失败: {e}");
+            true
+        }
+    };
+    CURFEW_RECONCILE_PENDING.store(
+        campus_core_logic::wifi_curfew::reconcile_pending_after_result(
+            active,
+            reconcile_pending,
+            restore_failed,
+        ),
+        Ordering::Relaxed,
+    );
 }
 
 /// 是否处于夜间出站切换态(night_outbound_restore 标记非空)。读配置命中内存

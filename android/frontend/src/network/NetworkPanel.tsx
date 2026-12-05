@@ -40,6 +40,7 @@ function curfewProbeActionLabel(
   switch (String(probe?.action ?? '')) {
     case 'would-connect':
       return t('network.wifiCurfewSwitchTo', { name: String(probe?.target ?? '') })
+    case 'would-disconnect':
     case 'would-wifi-off':
       return t('network.wifiCurfewWillOff')
     case 'would-restore':

@@ -34,7 +34,7 @@ export function mockSavedNetworks(): SavedWifiNetworksResult {
 
 /**
  * 预览用的试运行结果：按真实规则算一遍「会做什么」，action 取值与
- * WifiCurfewRunner 的返回一致（would-connect / would-keep / would-wifi-off / would-restore）。
+ * WifiCurfewRunner 的返回一致（would-connect / would-keep / would-disconnect / would-restore）。
  */
 export function mockCurfewProbe(config: {
   enabled: boolean
@@ -58,7 +58,7 @@ export function mockCurfewProbe(config: {
     return { action: 'would-connect', channel, currentSsid: current, target: config.allowed[0] }
   }
   if (excludedHit) {
-    return { action: 'would-wifi-off', channel, currentSsid: current }
+    return { action: 'would-disconnect', channel, currentSsid: current }
   }
   return { action: 'would-keep', channel, currentSsid: current }
 }
