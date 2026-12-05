@@ -2,18 +2,16 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "505c5020720abcf3e076f0eb946b919d89fdf0d9",
-    "headCommit": "649c01e7ecfe58462662fbdca3d17553cd8b27c9"
+    "baseCommit": "649c01e7ecfe58462662fbdca3d17553cd8b27c9",
+    "headCommit": "89246dabca031102cf0595ab6d94f929afeadb9b"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "505c5020720abcf3e076f0eb946b919d89fdf0d9",
-    "headCommit": "649c01e7ecfe58462662fbdca3d17553cd8b27c9",
+    "baseCommit": "649c01e7ecfe58462662fbdca3d17553cd8b27c9",
+    "headCommit": "89246dabca031102cf0595ab6d94f929afeadb9b",
     "committed": [
       "changelogs/CHANGELOG_v2.4.5.md",
-      "tauri-app/src-tauri/src/network/quality.rs",
-      "tauri-app/src-tauri/src/platform/console_output.rs",
-      "tauri-app/src-tauri/src/platform/metric.rs"
+      "tauri-app/src-tauri/tests/core_dependency_boundary.rs"
     ],
     "staged": [],
     "unstaged": [],
@@ -30,8 +28,8 @@
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "持久化基线 08b3e6e 与本次 cw 基线 505c502 不同（以 cw 基线为准，未消费变化仍会并入）",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxa74cy3-2-native（67 个文件）"
+    "持久化基线 505c502 与本次 cw 基线 649c01e 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxa7zios-5-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-05T09:14:19.755Z"
+  "updatedAt": "2026-12-05T09:38:33.669Z"
 }
