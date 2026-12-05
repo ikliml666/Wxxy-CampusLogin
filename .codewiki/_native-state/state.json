@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "1014138d499c13f4b9425c9cb06cfb766ee683f4",
-    "headCommit": "b8c64e9c469a03b0217ef132d51ec81ddb07eed5"
+    "headCommit": "08b3e6e4275681f194b27e65d8da8be241e56d0a"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "1014138d499c13f4b9425c9cb06cfb766ee683f4",
-    "headCommit": "b8c64e9c469a03b0217ef132d51ec81ddb07eed5",
+    "headCommit": "08b3e6e4275681f194b27e65d8da8be241e56d0a",
     "committed": [
       ".github/workflows/quality.yml",
       "changelogs/CHANGELOG_v2.4.5.md",
@@ -25,12 +25,11 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "incremental",
+  "updateOutcome": "no_change",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "持久化基线 a9cebf3 与本次 cw 基线 1014138 不同（以 cw 基线为准，未消费变化仍会并入）",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx9wc7x6-0-native（67 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx9xidb4-1-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-05T04:34:13.493Z"
+  "updatedAt": "2026-12-05T04:45:24.208Z"
 }
