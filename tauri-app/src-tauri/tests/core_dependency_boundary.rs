@@ -175,6 +175,24 @@ fn android_shared_surface_uses_feature_only_gating() {
         );
     }
 }
+/// 启动入口守卫：main.rs 必须是薄入口，把模块树与测试全留在 lib/集成测试。
+///
+/// 历史回归是 main.rs 与 lib.rs 各声明一棵模块树，同一批 lib 用例在 bin harness
+/// 重复执行（720 个），thin main 后 bin harness 为 0。cargo test 全绿不会拦住
+/// 把 `#[cfg(test)]` 写回 main.rs，所以这里钉住「薄入口」这一事实。
+#[test]
+fn main_bin_stays_thin_without_its_own_test_tree() {
+    let main = include_str!("../src/main.rs");
+    assert!(
+        !main.contains("#[cfg(test)]"),
+        "main.rs 不得声明 #[cfg(test)]：模块树与测试应留在 lib 与集成测试，否则 bin harness 重复运行整套用例"
+    );
+    assert!(
+        !main.contains("mod app;"),
+        "main.rs 不得重新声明桌面模块树（应调用 campus_login_lib::app::entry::run_desktop）"
+    );
+}
+
 /// 命令级验证：no-default-features 下 tauri 不在 normal 依赖树。
 ///
 /// 这是「core 不依赖 Tauri」的硬证据之一——上面的静态断言只能防回归写法。

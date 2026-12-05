@@ -16,6 +16,19 @@
 - 包装脚本在 `tauri-app/src-tauri` 下输出「P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=12」；`pwsh scripts/cargo-pcore.ps1 check --lib` exit 0，输出 `Finished dev profile ...`；`cargo --version` 参数转发正确（exit 0）。
 - 20 crate 临时 workspace 实测：exit 0，采样到的 rustc affinity 全部为 `0xFFFF`（P 核），无 E 核任务；编译仅 0.49s，采样到的最大并发为 5，并行上限由全局 `build.jobs = 12` 与脚本 `jobs=12` 直接确认；独立审核先指出多 processor group 的掩码合并边界（本机不受影响），修复后重测以上数据。
 
+### 持续验证：GitHub Actions 补齐无头 core 与安卓交叉编译门禁（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：现有 `quality.yml` 只覆盖契约、DTO、双端前端与桌面 `cargo test`。P1/P2 新增的无 Tauri core 边界、安卓 feature 门控与项目内缓存收口没有 CI 门禁，回归只能靠人工发现；本机还真实踩过 MSVC 环境缺失、NDK `llvm-ar` 后缀错误与 worktree 长路径触发 260 字符上限。
+
+**架构改进**：
+
+- 新增 `desktop-rust` 的 `cargo build --no-default-features --bin campus-login-core` 与 `cargo test --test core_dependency_boundary` 两步，分别验证 core 真能脱离 Tauri 构建、静态断言与 `cargo tree` 命令断言不被绕过；`core_dependency_boundary.rs` 另加 thin main 守卫，拦住把 `#[cfg(test)]` 或 `mod app;` 写回 `main.rs` 造成 bin harness 重复跑整套用例的回归（本条由独立审核指出）。
+- 新增 `android-rust-cross` job：固定 NDK 27.0.12077973，按本机已验证的 Windows 布局设置 `AR=llvm-ar.exe`、clang/c++ 为 `.cmd` 包装；API 级别从默认 24 改为 29，与 `android/src-tauri/tauri.conf.json` 的 `minSdkVersion: 29` 对齐，避免 CI 假红（本条由独立审核指出）。`cargo check --target aarch64-linux-android --all-targets` 成为 P1/P2 安卓 feature 门控的回归门禁。
+- 所有 Rust job 先 dot-source `scripts/project-build-cache.ps1` 并调用 `Use-ProjectBuildCache` / `Use-ProjectMSVC`，与发布、APK 入口同源；`actions/cache` 缓存 `target-tmp` 下的 Cargo 产物与 registry，npm 缓存也落项目内，不在 runner 的 C 盘临时目录堆积。
+- 新增 `concurrency` 取消同一 ref 的旧运行，避免多次 push 互相占用额度。
+
+**验证**：PyYAML 解析 workflow 得 3 个 job（13/6/8 步），16 个 `run` 块全部通过 PowerShell 语法解析；契约与 DTO 4 条门禁本地 exit 0（DTO 9/9）。无头 core 构建与安卓 aarch64 交叉编译在本仓库浅路径副本上实测 exit 0（分别是 39.45s、32.03s，后者用 API 29）；`core_dependency_boundary` 含新增 thin main 守卫共 10 passed / 0 failed。隔离 worktree 143 字符路径仍触发 260 上限的 `LNK1104`，GitHub checkout 路径远短于该阈值，不构成 CI 风险。GitHub Actions 实际云端触发未验证（未推送远端）。
+
 ### P1/P2 架构深化：同源 DTO、共享前端边界、巡检状态收口与无 Tauri core（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
 **为什么**：P0 已建立契约与持续验证基线，但双端配置/账号类型仍靠人工复制，前端纯规则与同构状态继续漂移，巡检会话状态散落，core 仍携带桌面 GUI 依赖，且保存失败与安卓新建账号存在真实契约缺陷。本次按垂直切片推进，不做大爆炸重写，也不恢复单实现 trait。
