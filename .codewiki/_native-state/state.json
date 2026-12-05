@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "f5cd66675a31e4795b9248357ec1fae3fc217368",
-    "headCommit": "095e4a1d49aad17def6ac15bccaa8e110fbcc839"
+    "headCommit": "ad85f7c58cdde6950a04663d55de036b491f9350"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "f5cd66675a31e4795b9248357ec1fae3fc217368",
-    "headCommit": "095e4a1d49aad17def6ac15bccaa8e110fbcc839",
+    "headCommit": "ad85f7c58cdde6950a04663d55de036b491f9350",
     "committed": [
       "changelogs/CHANGELOG_v2.4.5.md",
       "scripts/cargo-pcore.ps1",
@@ -25,12 +25,11 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "incremental",
+  "updateOutcome": "no_change",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "持久化基线 dbb4452 与本次 cw 基线 f5cd666 不同（以 cw 基线为准，未消费变化仍会并入）",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx9rvmrj-0-native（67 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx9snp5c-1-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-05T02:21:41.846Z"
+  "updatedAt": "2026-12-05T02:29:28.130Z"
 }
