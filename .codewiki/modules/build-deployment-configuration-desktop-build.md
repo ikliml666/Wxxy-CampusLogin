@@ -34,7 +34,7 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_deskto
 | `tauri-app/frontend/vite.mock.config.ts` | 浏览器直开调试配置（非 git 跟踪） | 注入 `/tauri-mock.js`、端口 5175、cacheDir 外移 |
 | `tauri-app/package.json` | Tauri 应用根清单 | `tauri` 脚本、重复声明的依赖快照 |
 | `tauri-app/src-tauri/tauri.conf.json` | Tauri 原生侧配置（本模块相关部分） | `beforeDevCommand`、`beforeBuildCommand`、`frontendDist` |
-| `.github/workflows/quality.yml` | 合入前的 CI 质量门禁（本模块相关部分） | `concurrency` 取消旧运行、`target-tmp` 缓存、三个 job 的构建与校验步骤 |
+| `.github/workflows/quality.yml` | 合入前的 CI 质量门禁（本模块相关部分） | `paths-ignore` 跳过纯文档提交、`concurrency` 取消旧运行、`target-tmp` 缓存、三个 job 的构建与校验步骤 |
 
 ## 架构总览
 
@@ -233,7 +233,7 @@ npx vite --config vite.mock.config.ts
 
 ## CI 质量门禁（.github/workflows/quality.yml）
 
-本页描述的构建配置在合入前由 `.github/workflows/quality.yml` 自动验证：触发条件为 `push` / `pull_request` / `workflow_dispatch`，同一分支的新推送通过 `concurrency`（组 `quality-${{ github.ref }}`，`cancel-in-progress: true`）取消仍在运行的旧运行。所有依赖与构建缓存统一落在仓库内 `target-tmp`——工作流级 `env.npm_config_cache` 指向 `target-tmp/npm-cache`，各 job 再用 `actions/cache` 恢复对应目录——与本地 `scripts/project-build-cache.ps1` 的口径一致。
+本页描述的构建配置在合入前由 `.github/workflows/quality.yml` 自动验证：触发条件为 `push` / `pull_request` / `workflow_dispatch`，其中 `push` 与 `pull_request` 均配置了 `paths-ignore`——`.codewiki/**`、`CodeWiki.md`、`changelogs/**`、`AGENTS.md`、`README.md`、`LICENSE-ASSETS.md`、`THIRD-PARTY-NOTICES.md`、`dsh-git-worktree-issues.md` 这类 CodeWiki 自动编译产物与纯文档提交不触发整套测试（脚本、workflow、源码或 `package-lock` 变化不在忽略列表里，仍会正常触发）；同一分支的新推送通过 `concurrency`（组 `quality-${{ github.ref }}`，`cancel-in-progress: true`）取消仍在运行的旧运行。所有依赖与构建缓存统一落在仓库内 `target-tmp`——工作流级 `env.npm_config_cache` 指向 `target-tmp/npm-cache`，各 job 再用 `actions/cache` 恢复对应目录——与本地 `scripts/project-build-cache.ps1` 的口径一致。
 
 | Job | 覆盖内容 |
 | --- | --- |

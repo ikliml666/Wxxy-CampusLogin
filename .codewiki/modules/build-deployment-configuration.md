@@ -230,7 +230,7 @@ sequenceDiagram
 
 ## CI 质量门禁（.github/workflows/quality.yml）
 
-仓库的持续集成由单个 GitHub Actions 工作流 `.github/workflows/quality.yml` 承载：触发条件为 `push` / `pull_request` / `workflow_dispatch`，同一分支的新推送通过 `concurrency` 取消仍在运行的旧运行；缓存统一落在仓库内 `target-tmp`（`npm_config_cache`、`target-tmp/cargo/desktop`、`target-tmp/cargo/android`、`target-tmp/cargo-home/registry`、`target-tmp/cargo-home/git`），与本地 `scripts/project-build-cache.ps1` 的口径一致。工作流包含三个 job，均运行在 `windows-latest`：
+仓库的持续集成由单个 GitHub Actions 工作流 `.github/workflows/quality.yml` 承载：触发条件为 `push` / `pull_request` / `workflow_dispatch`（其中 `push` 与 `pull_request` 均带 `paths-ignore`，跳过 `.codewiki/**`、`CodeWiki.md`、`changelogs/**`、`AGENTS.md`、`README.md`、`LICENSE-ASSETS.md`、`THIRD-PARTY-NOTICES.md`、`dsh-git-worktree-issues.md` 等纯文档与 CodeWiki 编译产物提交），同一分支的新推送通过 `concurrency` 取消仍在运行的旧运行；缓存统一落在仓库内 `target-tmp`（`npm_config_cache`、`target-tmp/cargo/desktop`、`target-tmp/cargo/android`、`target-tmp/cargo-home/registry`、`target-tmp/cargo-home/git`），与本地 `scripts/project-build-cache.ps1` 的口径一致。工作流包含三个 job，均运行在 `windows-latest`：
 
 | Job | 覆盖内容 |
 | --- | --- |

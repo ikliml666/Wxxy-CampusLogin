@@ -2,17 +2,18 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "1014138d499c13f4b9425c9cb06cfb766ee683f4",
-    "headCommit": "08b3e6e4275681f194b27e65d8da8be241e56d0a"
+    "baseCommit": "08b3e6e4275681f194b27e65d8da8be241e56d0a",
+    "headCommit": "de8be9d27ac5c80c97b0f23cda13474597aaa696"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "1014138d499c13f4b9425c9cb06cfb766ee683f4",
-    "headCommit": "08b3e6e4275681f194b27e65d8da8be241e56d0a",
+    "baseCommit": "08b3e6e4275681f194b27e65d8da8be241e56d0a",
+    "headCommit": "de8be9d27ac5c80c97b0f23cda13474597aaa696",
     "committed": [
       ".github/workflows/quality.yml",
       "changelogs/CHANGELOG_v2.4.5.md",
-      "tauri-app/src-tauri/tests/core_dependency_boundary.rs"
+      "scripts/config-dto.mjs",
+      "scripts/test/config-dto.test.mjs"
     ],
     "staged": [],
     "unstaged": [],
@@ -25,11 +26,12 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "no_change",
+  "updateOutcome": "incremental",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mx9xidb4-1-native（67 个文件）"
+    "持久化基线 1014138 与本次 cw 基线 08b3e6e 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxa5lgc9-0-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-05T04:45:24.208Z"
+  "updatedAt": "2026-12-05T08:35:53.995Z"
 }
