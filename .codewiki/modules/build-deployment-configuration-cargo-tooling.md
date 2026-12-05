@@ -9,7 +9,7 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_cargo_
 ---
 # cargo 编译工具链（P 核约束）
 
-本页描述 `build_deployment_configuration` 下的 **cargo 编译工具链** 子模块，其全部实现集中在单个脚本 `scripts/cargo-pcore.ps1`。该脚本是仓库中唯一一个直接干预 Cargo 调度行为的本地工具：它在混合架构（P 核 + E 核）Windows 机器上把 `cargo` 及其 `rustc` 子进程的 CPU 亲和性收敛到 P 核，并把 `CARGO_BUILD_JOBS` 对齐到 P 核逻辑线程数，从而避免编译线程被调度到能效核而显著拖慢 Rust 编译。
+本页描述 `build_deployment_configuration` 下的 **cargo 编译工具链** 子模块，其全部实现集中在单个脚本 `scripts/cargo-pcore.ps1`。该脚本是仓库中唯一一个直接干预 Cargo 调度行为的本地工具：它在混合架构（P 核 + E 核）Windows 机器上把 `cargo` 及其 `rustc` 子进程的 CPU 亲和性收敛到 P 核，并把 `CARGO_BUILD_JOBS` 设为「P 核逻辑线程数」与上限 14 中的较小值，从而避免编译线程被调度到能效核而显著拖慢 Rust 编译。
 
 它不是打包脚本，也不产出任何制品；它的定位是「编译加速与构建稳定性」基础设施，供开发者与本地发布流程在 crate 目录下手工调用。
 
@@ -19,7 +19,7 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_cargo_
 | --- | --- |
 | 输入 | 任意 Cargo 子命令及其参数（如 `check --all-targets`、`build --release`、`test`） |
 | 输出 | 与直接执行 `cargo` 完全一致的 stdout/stderr 与退出码（`exit $LASTEXITCODE`） |
-| 副作用 | 仅影响**当前进程及其子进程**：设置 `CARGO_BUILD_JOBS` 环境变量、设置当前进程的 ProcessorAffinity |
+| 副作用 | 仅影响**当前进程及其子进程**：设置 `CARGO_BUILD_JOBS` 环境变量（取 P 核逻辑线程数与上限 14 的较小值）、设置当前进程的 ProcessorAffinity |
 | 不做什么 | 不修改系统全局配置、不写入 `.cargo/config.toml`、不持久化任何状态、不改变 `CARGO_TARGET_DIR` |
 | 运行前提 | 64 位 PowerShell（`[IntPtr]::Size -eq 8`），Windows 平台 |
 
@@ -130,7 +130,7 @@ if ($cargoArgs.Count -gt 0 -and $cargoArgs[0] -eq '--') {
 
 ```mermaid
 flowchart TD
-    START["Detect() 返回 4 元组"] --> JOBS["jobs = pLogical > 0 ? pLogical : totalLogical<br/>写入 env:CARGO_BUILD_JOBS"]
+    START["Detect() 返回 4 元组"] --> JOBS["jobs = min(pLogical > 0 ? pLogical : totalLogical, 14)<br/>写入 env:CARGO_BUILD_JOBS"]
     JOBS --> MG{"multiGroup != 0?"}
     MG -->|"是"| SKIP["跳过 affinity<br/>提示仅限制 jobs"]
     MG -->|"否"| SMT{"pAffinity != 0 且<br/>pLogical < totalLogical?"}
@@ -147,6 +147,8 @@ flowchart TD
 1. **多 processor group**：单次 `ProcessorAffinity` 赋值只能作用于一个组，跨组聚合的掩码无意义，因此只保留 `jobs` 限制（这也是 Windows 上 >64 逻辑处理器机器的必要条件）；
 2. **混合架构**：设亲和性后，`cargo` 启动的 `rustc` 及其所有子进程自动继承掩码，无需逐个进程设置；
 3. **同构 CPU**：掩码等于全集，设与不设等价，明确跳过以减少误解。
+
+作业数另有固定上限：脚本把 `jobsCap` 硬编码为 **14**（P 核 16 线程中留 2 线程给系统与交互），最终 `jobs = [Math]::Min($available, $jobsCap)`，其中 `$available` 为 P 核逻辑线程数（`pLogical` 为 0 时回退为全部逻辑线程数）。因此即使机器有 16 个及以上 P 核逻辑线程，实际写入的 `CARGO_BUILD_JOBS` 也不会超过 14；三个分支的提示行输出的 `jobs=` 均是该封顶后的值。
 
 `CARGO_BUILD_JOBS` 与环境变量形式的 `build.jobs` 优先级高于 `.cargo/config.toml`。仓库根目录当前**不存在** `.cargo/config.toml`，因此本脚本与 `tauri-app/build.ps1` 是仅有的两处作业数控制点——脚本注释也说明了这一点：即使某个 crate 目录没有配置文件，环境变量同样生效。
 
@@ -175,7 +177,7 @@ sequenceDiagram
     P->>W: GetLogicalProcessorInformationEx(RelationProcessorCore)
     W-->>P: 物理核条目缓冲
     P->>P: 遍历条目，聚合 LTP_PC_SMT 掩码与计数
-    P->>P: env:CARGO_BUILD_JOBS = pLogical
+    P->>P: env:CARGO_BUILD_JOBS = min(P 核逻辑线程数, 14)
     P->>P: 必要时设置当前进程 ProcessorAffinity
     P->>C: cargo build --release（继承环境与亲和性）
     C->>R: 派生 rustc（继承同一掩码）
@@ -203,16 +205,16 @@ pwsh ../../scripts/cargo-pcore.ps1 test
 pwsh scripts/cargo-pcore.ps1 -- build --release
 ```
 
-典型输出（混合架构）：
+典型输出（混合架构，P 核 16 线程但被上限封顶为 14）：
 
 ```text
-cargo-pcore: P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=16
+cargo-pcore: P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=14
 ```
 
-同构 CPU 下：
+同构 CPU 下（逻辑线程数超过上限时同样封顶）：
 
 ```text
-cargo-pcore: 同构 CPU，共 16 线程，jobs=16（不修改 affinity）
+cargo-pcore: 同构 CPU，共 16 线程，jobs=14（不修改 affinity）
 ```
 
 ## 与仓库其他构建环节的关系
@@ -236,7 +238,7 @@ cargo-pcore: 同构 CPU，共 16 线程，jobs=16（不修改 affinity）
 | `cargo-pcore.ps1 需要 64 位 PowerShell` | 使用了 32 位 `powershell.exe` | 使用 `pwsh`（PowerShell 7 x64）或 64 位 Windows PowerShell |
 | 提示「检测到多个 processor group，跳过 affinity」 | 逻辑处理器跨组（通常 >64 线程） | 属预期降级，仅保留 `jobs` 限制；可改用进程启动时的组亲和性工具 |
 | 提示「同构 CPU」但机器确为混合架构 | 物理核未置 `LTP_PC_SMT`，或虚拟化层屏蔽了拓扑 | 在物理机执行；虚拟机中拓扑不可靠 |
-| 编译仍然慢、CPU 占用不满 | `jobs` 偏小导致 crate 级并行不足 | 手工临时覆盖：`$env:CARGO_BUILD_JOBS = 24` 后再调用 |
+| 编译仍然慢、CPU 占用不满 | `jobs` 被上限 14 封顶，或 P 核线程数偏少，crate 级并行不足 | 临时绕过上限：改用 `cargo build --jobs 24` 直接调用，或临时调大脚本内的 `$jobsCap`（脚本会无条件覆写 `CARGO_BUILD_JOBS`，预先设置的 `$env:CARGO_BUILD_JOBS` 不生效） |
 | cargo 参数被误解析 | 误用 `param` 语法传参 | 参数一律放在脚本名之后原样传递，不要写成脚本命名参数 |
 | 退出码未透传 | 外层使用管道或重定向包裹脚本 | 直接调用脚本；脚本自身已用 `exit $LASTEXITCODE` 透传 |
 

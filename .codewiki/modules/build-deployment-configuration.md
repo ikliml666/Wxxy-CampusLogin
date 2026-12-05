@@ -174,7 +174,7 @@ flowchart TD
 - 各插件暴露的命令清单与 `settings.gradle` include 的对应关系。
 
 ### 5. Cargo 编译工具链（[build_deployment_configuration_cargo_tooling.md](build-deployment-configuration-cargo-tooling.md)）
-- `scripts/cargo-pcore.ps1`：混合架构（P 核 + E 核）Windows 上的 cargo 包装脚本——用 `GetLogicalProcessorInformationEx` 枚举物理核并以 `LTP_PC_SMT` 标志识别 P 核，把 P 核逻辑处理器掩码设为当前进程的 affinity（`cargo` 及 `rustc` 子进程继承），同时把 `CARGO_BUILD_JOBS` 设为 P 核逻辑线程数；参数原样转发给 `cargo`、退出码透传。同构 CPU 或多 processor group 时只限制 jobs、不改 affinity。
+- `scripts/cargo-pcore.ps1`：混合架构（P 核 + E 核）Windows 上的 cargo 包装脚本——用 `GetLogicalProcessorInformationEx` 枚举物理核并以 `LTP_PC_SMT` 标志识别 P 核，把 P 核逻辑处理器掩码设为当前进程的 affinity（`cargo` 及 `rustc` 子进程继承），同时把 `CARGO_BUILD_JOBS` 设为 `min(P 核逻辑线程数, 14)`（14 为本机并行上限，给系统与交互留出余量）；参数原样转发给 `cargo`、退出码透传。同构 CPU 或多 processor group 时只限制 jobs、不改 affinity。
 - 仅支持 64 位 PowerShell（`GROUP_AFFINITY` 结构布局与位数相关）；不声明 `param`，保证 `--release`、`--lib` 等 cargo 参数不被误解析；`$PSNativeCommandUseErrorActionPreference = $false` 让 native 命令失败走 `$LASTEXITCODE` 透传。
 - 用法：在目标 crate 目录下执行 `pwsh scripts/cargo-pcore.ps1 check --all-targets`、`pwsh scripts/cargo-pcore.ps1 build --release`。
 
