@@ -8,9 +8,9 @@
 
 **真机验证（RMX3300 / Android 15 / root 通道，2026-12-06）**：
 
-- 起点：手动连到断开名单中的 `i-wxxy`（netId 6），点击「立即执行」后 `cmd wifi status` 显示自动切到放行网络的 `Realme GT 8 Pro`（netId 5，已连接、拿到 IP）；UI 回报 `{"action":"connect","channel":"root","currentSsid":"i-wxxy","target":"Realme GT 8 Pro","tried":["disableNetwork(6)=>ok","disconnect => ok"]}`，放行 chip 同步高亮。
+- 起点：手动连到断开名单中的 `i-wxxy`（netId 6），点击「立即执行」后 `cmd wifi status` 显示自动切到放行网络的 `Realme GT 8 Pro`（netId 5，已连接、拿到 IP）；UI 回报 `{"action":"connect","channel":"root","currentSsid":"i-wxxy","target":"Realme GT 8 Pro","tried":["disableNetwork(6)=>ok","disconnect => ok"]}`（logcat `testCurfew 结果` 原样确认，完整 `tried` 即此两条；`currentSsid` 是断连前捕获的切换前快照），放行 chip 同步高亮。
 - 再次切回 `i-wxxy` 并点「立即执行」，自动切到第二个放行网络 `kiku-5G`，证明放行名单按 cursor 轮转、非固定第一个。
-- 本轮审核修复的直接真机证据：`dumpsys wifi` 显示第一次切换时 `i-wxxy` 被 `NETWORK_SELECTION_DISABLED_BY_WIFI_MANAGER` 永久禁用（断开名单生效），随后 `CMCC-2Psu_5G` / `CMCC-kiku_5G` / `DESKTOP-UQP0PUB 0967` / `H3CIE` / `REDMI K80 Ultra` / `Realme GT 8 Pro` / `kiku-5G` 逐条回到 `NETWORK_SELECTION_ENABLED` —— 证实 `enableNetwork(true)` 的连带禁用在连接确认后已被及时收回，未整夜误禁其它网络。全程 WiFi 开关保持开启，没有回落关整片 WiFi。测试结束时设备停在放行网络 `kiku-5G`，状态正常。
+- 上轮审核修复（多配置恢复）的真机证据：`dumpsys wifi` 显示第一次切换时 `i-wxxy` 被 `NETWORK_SELECTION_DISABLED_BY_WIFI_MANAGER` 永久禁用（断开名单生效），随后 `CMCC-2Psu_5G` / `CMCC-kiku_5G` / `DESKTOP-UQP0PUB 0967` / `H3CIE` / `REDMI K80 Ultra` / `Realme GT 8 Pro` / `kiku-5G` 逐条回到 `NETWORK_SELECTION_ENABLED`。说明：此次 `tried` 未出现 `switchRecover` 条目，是因为 `KEY_SWITCH_DISABLED`（disableOthers 的 WAL）此刻为空、`enableNetwork(id, true)` 未产生新的连带禁用，无需收回（WAL 幂等的预期行为）；「连带禁用已被及时收回」由上述系统配置逐条 ENABLED 的状态直接证实。全程 WiFi 开关保持开启，没有回落关整片 WiFi。测试结束时设备停在放行网络 `kiku-5G`，状态正常。
 
 ### 双端 WiFi 就寝管控：分钟重连、自动连接禁用与崩溃恢复（2026-12-05，分支 fix/wifi-curfew-reconnect-restore）
 
