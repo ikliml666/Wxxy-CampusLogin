@@ -1,6 +1,6 @@
 /src/main/**/generated
 /src/main/jniLibs/**/*.so
 /src/main/assets/tauri.conf.json
-/tauri.build.gradle.kts
+# tauri.build.gradle.kts 纳入版本控制：静态插件依赖列表，缺它 app 模块拿不到 tauri 依赖
 /proguard-tauri.pro
 /tauri.properties

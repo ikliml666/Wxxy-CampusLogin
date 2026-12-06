@@ -84,8 +84,8 @@ CODE_WIKI.md
 android/*.apk
 android/*.apk.idsig
 
-# Android build script (hardcoded local JDK path)
-android/build-apk.ps1
+# Android build script 现已纳入版本控制：JDK 改为探测而非硬编码，
+# 构建后可还原创收生成文件（见脚本内 Restore-TauriAndroidGeneratedFiles）。
 
 # 浏览器实测用 mock 注入脚本(两端前端 public/,故意不入库)
 mock-tauri*.js

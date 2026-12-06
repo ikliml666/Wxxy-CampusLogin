@@ -1,3 +1,17 @@
+### 安卓构建资产入库：Gradle 生成文件与本机构建脚本（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
+
+**为什么**：`android/src-tauri/gen/android/tauri.settings.gradle` 与 `gen/android/app/tauri.build.gradle.kts` 被 gitignore，而 tauri 以「`gen/android` 目录是否存在」判断工程是否已初始化——目录在、这两个文件不在，新克隆与 worktree 里直接解析失败（`Could not read script 'tauri.settings.gradle' as it does not exist`）。同理 `android/build-apk.ps1` 因硬编码本机 JDK 路径被排除在版本控制外，导致新环境没有构建入口。
+
+**行为调整**：
+
+- `tauri.settings.gradle` 与 `app/tauri.build.gradle.kts` 纳入版本控制；前者的 `projectDir` 由 tauri 生成的绝对路径改为相对路径（基准为本文件所在目录，仓库内插件用 `../../../plugins/<插件>/android`，cargo registry 依赖用 `../../../../target-tmp/cargo-home/...`，registry hash 目录由 registry URL 决定、可移植）。
+- `android/build-apk.ps1` 纳入版本控制：JAVA_HOME 从「硬编码本机 JDK」改为「环境变量 → Android Studio 内嵌 jbr → `%LOCALAPPDATA%\Android\jdk` 下最新 JDK」探测；新增 `Restore-TauriAndroidGeneratedFiles`，在 `tauri android build` 结束（**含失败**）后从 git 还原被 tauri 重写的生成文件，保证工作区干净且不会把「依赖截断的子集」带进提交。
+- 仓库根 `.gitignore` 与 `gen/android(/app)/.gitignore` 移除上述三处忽略规则，并写明原因防止被 tauri 重新初始化覆盖回去。
+
+**验证**：`tauri android build` 结束后两文件哈希不再变化（还原生效）、Local `pwsh android/build-apk.ps1` 构建成功并输出 `签名校验通过` + 22.83 MB APK、构建后 `git status` 干净；相对路径版 `./gradlew projects` 正确识别全部 8 个 Gradle 工程。
+
+**已知限制**：worktree 深层路径（`.agents/worktrees/feat/sess-session-<id>/`）下 AIDL 编译会失败——`aidl.exe` 对 `-o`/`-d` 参数路径不遵守长路径 API，超出 260 字符即报 `AidlCompile$AidlCompileRunnable ... ProcessException`（本机已启用 `LongPathsEnabled=1` 与 `core.longpaths=true`，仍不生效）。worktree 内的 APK 构建需短路径映射或短根目录；日常构建在仓库根（Local）执行不受影响。
+
 ### WiFi 就寝守则准备/执行阶段职责分层（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
 
 **为什么**：此前「准备窗口」（切换时刻前 N 分钟）与正式执行只是或进同一分支，准备阶段就已经在禁用断开名单、断开当前连接、切换放行网络——等于把「23:00 断网」提前到了准备开始那一刻（默认 22:00），准备名不副实，两阶段没有职责分层。

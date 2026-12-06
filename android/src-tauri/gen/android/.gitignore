@@ -17,4 +17,5 @@ key.properties
 keystore.properties
 
 /.tauri
-/tauri.settings.gradle
+# tauri.settings.gradle 纳入版本控制（projectDir 已改相对路径）：tauri 以
+# 「gen/android 目录是否存在」判断已初始化，不跟踪会让 worktree/新克隆缺文件而失败
