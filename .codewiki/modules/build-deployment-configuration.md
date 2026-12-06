@@ -185,8 +185,9 @@ flowchart TD
 - 各插件暴露的命令清单与 `settings.gradle` include 的对应关系。
 
 ### 5. Cargo 编译工具链（[build_deployment_configuration_cargo_tooling.md](build-deployment-configuration-cargo-tooling.md)）
-- `scripts/cargo-pcore.ps1`：混合架构（P 核 + E 核）Windows 上的 cargo 包装脚本——用 `GetLogicalProcessorInformationEx` 枚举物理核并以 `LTP_PC_SMT` 标志识别 P 核，把 P 核逻辑处理器掩码设为当前进程的 affinity（`cargo` 及 `rustc` 子进程继承），同时把 `CARGO_BUILD_JOBS` 设为 `min(P 核逻辑线程数, 12)`（12 为本机并行上限，从 P 核 16 线程中留 4 线程给系统与交互）；参数原样转发给 `cargo`、退出码透传。同构 CPU 或多 processor group 时只限制 jobs、不改 affinity。
+- `scripts/cargo-pcore.ps1`：混合架构（P 核 + E 核）Windows 上的 cargo 包装脚本——用 `GetLogicalProcessorInformationEx` 枚举物理核并以 `LTP_PC_SMT` 标志识别 P 核，把 P 核逻辑处理器掩码设为当前进程的 affinity（`cargo` 及 `rustc` 子进程继承），同时把 `CARGO_BUILD_JOBS` 设为 `min(P 核逻辑线程数, 8)`（8 为本机并行上限，等于 P 核物理核数，每核 1 个任务）；参数原样转发给 `cargo`、退出码透传。同构 CPU 或多 processor group 时只限制 jobs、不改 affinity。
 - 仅支持 64 位 PowerShell（`GROUP_AFFINITY` 结构布局与位数相关）；不声明 `param`，保证 `--release`、`--lib` 等 cargo 参数不被误解析；`$PSNativeCommandUseErrorActionPreference = $false` 让 native 命令失败走 `$LASTEXITCODE` 透传。
+- `scripts/project-build-cache.ps1`：配套的「构建缓存单点」——`Use-ProjectBuildCache -Target desktop|android` 把 `CARGO_TARGET_DIR`、`CARGO_HOME`、`GRADLE_USER_HOME`、npm 缓存与 `TEMP`/`TMP` 统一指向仓库内 `target-tmp`（`RUSTUP_HOME`/`ANDROID_HOME`/`JAVA_HOME` 等工具链变量不动），`Use-ProjectMSVC` 通过 `vcvars64.bat` 把 MSVC 环境导入当前进程；它不修改 `CARGO_BUILD_JOBS`、也不设 affinity。
 - 用法：在目标 crate 目录下执行 `pwsh scripts/cargo-pcore.ps1 check --all-targets`、`pwsh scripts/cargo-pcore.ps1 build --release`。
 
 ---

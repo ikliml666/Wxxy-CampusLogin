@@ -2,16 +2,17 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "d0308090ce6c0038275f9515537c7fdd364603a8",
-    "headCommit": "032e7a7c34c05891689aa5831948944251850e0b"
+    "baseCommit": "032e7a7c34c05891689aa5831948944251850e0b",
+    "headCommit": "68b997a4879484447f150c5148911e4bd4fc8966"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "d0308090ce6c0038275f9515537c7fdd364603a8",
-    "headCommit": "032e7a7c34c05891689aa5831948944251850e0b",
+    "baseCommit": "032e7a7c34c05891689aa5831948944251850e0b",
+    "headCommit": "68b997a4879484447f150c5148911e4bd4fc8966",
     "committed": [
-      "android/frontend/src/network/NetworkPanel.tsx",
-      "changelogs/CHANGELOG_v2.4.5.md"
+      "changelogs/CHANGELOG_v2.4.5.md",
+      "scripts/cargo-pcore.ps1",
+      "tauri-app/src-tauri/.cargo/config.toml"
     ],
     "staged": [],
     "unstaged": [],
@@ -24,12 +25,12 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "no_change",
+  "updateOutcome": "incremental",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "丢弃 1 条已不存在且从未提交的旧账（android/src-tauri/gen/schemas/acl-manifests.json）——只有 committed 才算消化的规则会让它们被永久携带，白跑整轮",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxb7eikj-3-native（67 个文件）"
+    "持久化基线 d030809 与本次 cw 基线 032e7a7 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxb8huv0-6-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-06T02:10:00.129Z"
+  "updatedAt": "2026-12-06T02:49:21.998Z"
 }

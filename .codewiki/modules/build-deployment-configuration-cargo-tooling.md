@@ -10,9 +10,9 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_cargo_
 ---
 # cargo 编译工具链（P 核约束）
 
-本页描述 `build_deployment_configuration` 下的 **cargo 编译工具链** 子模块，其全部实现集中在单个脚本 `scripts/cargo-pcore.ps1`。该脚本是仓库中唯一一个直接干预 Cargo 调度行为的本地工具：它在混合架构（P 核 + E 核）Windows 机器上把 `cargo` 及其 `rustc` 子进程的 CPU 亲和性收敛到 P 核，并把 `CARGO_BUILD_JOBS` 设为「P 核逻辑线程数」与上限 12 中的较小值，从而避免编译线程被调度到能效核而显著拖慢 Rust 编译。
+本页描述 `build_deployment_configuration` 下的 **cargo 编译工具链** 子模块，其核心是脚本 `scripts/cargo-pcore.ps1`，同目录的 `scripts/project-build-cache.ps1` 提供配套的「构建缓存单点」。前者是仓库中唯一一个直接干预 Cargo 调度行为的本地工具：它在混合架构（P 核 + E 核）Windows 机器上把 `cargo` 及其 `rustc` 子进程的 CPU 亲和性收敛到 P 核，并把 `CARGO_BUILD_JOBS` 设为「P 核逻辑线程数」与上限 8 中的较小值，从而避免编译线程被调度到能效核而显著拖慢 Rust 编译。
 
-它不是打包脚本，也不产出任何制品；它的定位是「编译加速与构建稳定性」基础设施，供开发者与本地发布流程在 crate 目录下手工调用。
+两个脚本都不是打包脚本，也不产出任何制品；它们的定位是「编译加速与构建稳定性」基础设施，供开发者与本地发布流程在 crate 目录下手工调用或 dot-source。
 
 ## 模块定位与边界
 
@@ -20,7 +20,7 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_cargo_
 | --- | --- |
 | 输入 | 任意 Cargo 子命令及其参数（如 `check --all-targets`、`build --release`、`test`） |
 | 输出 | 与直接执行 `cargo` 完全一致的 stdout/stderr 与退出码（`exit $LASTEXITCODE`） |
-| 副作用 | 仅影响**当前进程及其子进程**：设置 `CARGO_BUILD_JOBS` 环境变量（取 P 核逻辑线程数与上限 12 的较小值）、设置当前进程的 ProcessorAffinity |
+| 副作用 | 仅影响**当前进程及其子进程**：设置 `CARGO_BUILD_JOBS` 环境变量（取 P 核逻辑线程数与上限 8 的较小值）、设置当前进程的 ProcessorAffinity |
 | 不做什么 | 不修改系统全局配置、不写入 `.cargo/config.toml`、不持久化任何状态、不改变 `CARGO_TARGET_DIR` |
 | 运行前提 | 64 位 PowerShell（`[IntPtr]::Size -eq 8`），Windows 平台 |
 
@@ -29,11 +29,12 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_cargo_
 - 桌面端完整发布构建（前端 + Tauri 打包 + 产物归集 + SHA256 校验文件）由 `tauri-app/build.ps1` 负责，见 [桌面端构建](build-deployment-configuration-desktop-build.md)。
 - Android 端 APK 打包与 Gradle/Kotlin 交叉编译由 `android/build-apk.ps1`（模板 `android/build-apk.template.ps1`）与 `android/build-frontend.ps1` 负责，见 [Android 构建](build-deployment-configuration-android-build.md) 与 [Android 插件](build-deployment-configuration-android-plugins.md)。
 - 发布版本号、`[profile.release]` 与打包配置的权威来源见 [发布配置](build-deployment-configuration-release.md)。
+- 缓存位置与 MSVC 环境由同模块的 `scripts/project-build-cache.ps1`（`Use-ProjectBuildCache` / `Use-ProjectMSVC`）统一到仓库内 `target-tmp`，各构建入口在编译前 dot-source 它；本脚本不改变缓存位置，两者可叠加使用。
 - CI 中 Rust 侧的校验（`cargo test`）由 `.github/workflows/quality.yml` 的 `desktop-rust` job 执行，**不经过**本脚本；安卓 Rust 工程的 `aarch64-linux-android` 交叉编译检查（`cargo check --all-targets`）由同一工作流的 `android-rust-cross` job 承担，同样不经过本脚本。
 
 ## 架构与调用位置
 
-脚本位于仓库根 `scripts/` 目录，是一个「进程级包装器」：上层是开发者或发布脚本，下层是 Cargo 构建图。
+脚本位于仓库根 `scripts/` 目录，是一个「进程级包装器」：上层是开发者或发布脚本，下层是 Cargo 构建图。同目录的 `scripts/project-build-cache.ps1` 是配套的「构建缓存单点」，只决定中间产物写到哪里，与作业数/亲和性无关（详见下文第 6 节）。
 
 ```mermaid
 flowchart TB
@@ -131,7 +132,7 @@ if ($cargoArgs.Count -gt 0 -and $cargoArgs[0] -eq '--') {
 
 ```mermaid
 flowchart TD
-    START["Detect() 返回 4 元组"] --> JOBS["jobs = min(pLogical > 0 ? pLogical : totalLogical, 12)<br/>写入 env:CARGO_BUILD_JOBS"]
+    START["Detect() 返回 4 元组"] --> JOBS["jobs = min(pLogical > 0 ? pLogical : totalLogical, 8)<br/>写入 env:CARGO_BUILD_JOBS"]
     JOBS --> MG{"multiGroup != 0?"}
     MG -->|"是"| SKIP["跳过 affinity<br/>提示仅限制 jobs"]
     MG -->|"否"| SMT{"pAffinity != 0 且<br/>pLogical < totalLogical?"}
@@ -149,7 +150,7 @@ flowchart TD
 2. **混合架构**：设亲和性后，`cargo` 启动的 `rustc` 及其所有子进程自动继承掩码，无需逐个进程设置；
 3. **同构 CPU**：掩码等于全集，设与不设等价，明确跳过以减少误解。
 
-作业数另有固定上限：脚本把 `jobsCap` 硬编码为 **12**（P 核 16 线程中留 4 线程给系统与交互），最终 `jobs = [Math]::Min($available, $jobsCap)`，其中 `$available` 为 P 核逻辑线程数（`pLogical` 为 0 时回退为全部逻辑线程数）。因此即使机器有 16 个及以上 P 核逻辑线程，实际写入的 `CARGO_BUILD_JOBS` 也不会超过 12；三个分支的提示行输出的 `jobs=` 均是该封顶后的值。
+作业数另有固定上限：脚本把 `jobsCap` 硬编码为 **8**（等于 P 核物理核数，每核 1 个任务），最终 `jobs = [Math]::Min($available, $jobsCap)`，其中 `$available` 为 P 核逻辑线程数（`pLogical` 为 0 时回退为全部逻辑线程数）。因此即使机器有更多 P 核逻辑线程，实际写入的 `CARGO_BUILD_JOBS` 也不会超过 8；三个分支的提示行输出的 `jobs=` 均是该封顶后的值。
 
 `CARGO_BUILD_JOBS` 与环境变量形式的 `build.jobs` 优先级高于 `.cargo/config.toml`。仓库根目录当前**不存在** `.cargo/config.toml`，因此本脚本与 `tauri-app/build.ps1` 是仅有的两处作业数控制点——脚本注释也说明了这一点：通过本脚本启动的 `cargo` 一律受该上限约束，不受所在目录配置的影响。
 
@@ -161,6 +162,17 @@ exit $LASTEXITCODE
 ```
 
 使用调用运算符 `&` 直通执行（不重定向、不管道），保留 cargo 的进度条与颜色输出；退出码原样返回，使 `pwsh scripts/cargo-pcore.ps1 test` 可直接嵌入 `if ($LASTEXITCODE -ne 0) { throw ... }` 这类上层脚本的判断链。
+
+### 6. 构建缓存单点：`scripts/project-build-cache.ps1`
+
+同目录的另一个脚本与本脚本职责正交——它只管「缓存与工具链环境放在哪里」，不碰作业数与亲和性。发布、APK 与前端构建入口在编译前 dot-source 它：
+
+- `Use-ProjectBuildCache -Target desktop|android`：以 `$PSScriptRoot/..` 为仓库根，把 `CARGO_TARGET_DIR` 设为 `target-tmp/cargo/<Target>`（桌面与安卓按端隔离，避免 host build-script 并发争用）、`CARGO_HOME` 设为 `target-tmp/cargo-home`、`GRADLE_USER_HOME` 设为 `target-tmp/gradle-home`、`npm_config_cache` 与 `NPM_CONFIG_CACHE` 设为 `target-tmp/npm-cache`，并把 `TEMP`/`TMP` 一并指向 `target-tmp/tmp`，避免 cl/cc-rs/Gradle 的响应文件与临时对象回落到系统 TEMP；随后逐个 `New-Item -Force` 建目录。
+- `RUSTUP_HOME`、`ANDROID_HOME`、`JAVA_HOME` 属于工具链而非构建缓存，脚本刻意不改动，保持用户现有配置。
+- `Use-ProjectMSVC`：仅在 Windows 且当前进程尚无 `INCLUDE`/`LIB` 时生效——用 `vswhere` 定位 Visual Studio，校验 `VC\Auxiliary\Build\vcvars64.bat` 存在后，通过 `cmd.exe /d /c "...vcvars64.bat && set"` 把环境变量导入**当前进程**（`Process` 作用域），不打印 `set` 输出、不修改全局环境；缺失 `vswhere`/`vcvars64.bat` 或导入后 `INCLUDE`/`LIB` 仍为空即 `throw`。
+- 只有真正编译 Rust/C/C++ 的入口才调用 `Use-ProjectMSVC`；纯前端入口不依赖 Visual Studio。
+
+因此 `cargo-pcore.ps1` 与 `project-build-cache.ps1` 可组合使用：前者决定「并行多少、跑在哪些核」，后者决定「中间产物写到哪里」，两者都只作用于当前进程及其子进程。
 
 ## 交互时序
 
@@ -178,7 +190,7 @@ sequenceDiagram
     P->>W: GetLogicalProcessorInformationEx(RelationProcessorCore)
     W-->>P: 物理核条目缓冲
     P->>P: 遍历条目，聚合 LTP_PC_SMT 掩码与计数
-    P->>P: env:CARGO_BUILD_JOBS = min(P 核逻辑线程数, 12)
+    P->>P: env:CARGO_BUILD_JOBS = min(P 核逻辑线程数, 8)
     P->>P: 必要时设置当前进程 ProcessorAffinity
     P->>C: cargo build --release（继承环境与亲和性）
     C->>R: 派生 rustc（继承同一掩码）
@@ -206,29 +218,30 @@ pwsh ../../scripts/cargo-pcore.ps1 test
 pwsh scripts/cargo-pcore.ps1 -- build --release
 ```
 
-典型输出（混合架构，P 核 16 线程但被上限封顶为 12）：
+典型输出（混合架构，P 核 16 线程但被上限封顶为 8）：
 
 ```text
-cargo-pcore: P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=12
+cargo-pcore: P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=8
 ```
 
 同构 CPU 下（逻辑线程数超过上限时同样封顶）：
 
 ```text
-cargo-pcore: 同构 CPU，共 16 线程，jobs=12（不修改 affinity）
+cargo-pcore: 同构 CPU，共 16 线程，jobs=8（不修改 affinity）
 ```
 
 ## 与仓库其他构建环节的关系
 
 | 构建环节 | 文件 | 与 cargo 作业数/亲和性的关系 |
 | --- | --- | --- |
-| 桌面端一键打包 | `tauri-app/build.ps1` | 自行设置 `CARGO_BUILD_JOBS = ProcessorCount`，并固定 `CARGO_TARGET_DIR`；不调用本脚本 |
+| 桌面端一键打包 | `tauri-app/build.ps1` | 自行设置 `CARGO_BUILD_JOBS = ProcessorCount`，并把 `CARGO_TARGET_DIR` 固定到项目内 `target/`（或 `-TargetDir` 指定目录）；不调用本脚本 |
 | 桌面端打包前钩子 | `tauri-app/src-tauri/tauri.conf.json` → `build.beforeBundleCommand` | 执行 `cargo build --release --bin campus-login-core` 并复制到 `binaries/`；该调用不经过本脚本，继承父进程环境 |
 | 桌面端构建脚本 | `tauri-app/src-tauri/build.rs` | 注入 `APP_VERSION`、生成 `externalBin` 占位；与本脚本无耦合，但同样运行在受亲和性约束的编译进程中 |
 | Android 交叉编译 | `android/build-apk.template.ps1` | 通过 `tauri android build --target aarch64 --apk` 触发 Rust 交叉编译；受 Cargo 作业数影响，但脚本未显式设置 |
 | Android release 档 | `android/src-tauri/Cargo.toml` → `[profile.release]` | `lto = "fat"`、`codegen-units = 1`，本身即单 codegen unit，编译并行度主要来自 crate 级并行，故 `jobs` 设置收益明显 |
 | 桌面 release 档 | `tauri-app/src-tauri/Cargo.toml` → `[profile.release]` | `lto = "thin"`、`codegen-units = 16`，单元内并行更充分，亲和性收益更大 |
 | CI Rust 校验 | `.github/workflows/quality.yml` → `desktop-rust` | `cargo test` 直接执行，CI runner 为同构 vCPU，无需本脚本 |
+| 构建缓存单点（本模块另一脚本） | `scripts/project-build-cache.ps1` | 由发布、APK 与前端构建入口 dot-source：`Use-ProjectBuildCache -Target desktop/android` 把 `CARGO_TARGET_DIR`、`CARGO_HOME`、`GRADLE_USER_HOME`、npm 缓存与 `TEMP`/`TMP` 全部指向仓库内 `target-tmp`，`Use-ProjectMSVC` 导入 `vcvars64.bat` 环境；**不修改** `CARGO_BUILD_JOBS`、也不设 affinity，与本脚本职责正交 |
 
 由此可以得出一个实用结论：`CARGO_BUILD_JOBS` 与 `[profile.release]` 的 `codegen-units` 是相互作用的两个旋钮——`codegen-units = 1` 时作业数的作用主要体现为 crate 级并行，而在 `codegen-units = 16` 时单个大 crate 内部也会并行，此时若线程被调度到 E 核，编译时间劣化更明显。
 
@@ -239,7 +252,7 @@ cargo-pcore: 同构 CPU，共 16 线程，jobs=12（不修改 affinity）
 | `cargo-pcore.ps1 需要 64 位 PowerShell` | 使用了 32 位 `powershell.exe` | 使用 `pwsh`（PowerShell 7 x64）或 64 位 Windows PowerShell |
 | 提示「检测到多个 processor group，跳过 affinity」 | 逻辑处理器跨组（通常 >64 线程） | 属预期降级，仅保留 `jobs` 限制；可改用进程启动时的组亲和性工具 |
 | 提示「同构 CPU」但机器确为混合架构 | 物理核未置 `LTP_PC_SMT`，或虚拟化层屏蔽了拓扑 | 在物理机执行；虚拟机中拓扑不可靠 |
-| 编译仍然慢、CPU 占用不满 | `jobs` 被上限 12 封顶，或 P 核线程数偏少，crate 级并行不足 | 临时绕过上限：改用 `cargo build --jobs 24` 直接调用，或临时调大脚本内的 `$jobsCap`（脚本会无条件覆写 `CARGO_BUILD_JOBS`，预先设置的 `$env:CARGO_BUILD_JOBS` 不生效） |
+| 编译仍然慢、CPU 占用不满 | `jobs` 被上限 8 封顶，或 P 核线程数偏少，crate 级并行不足 | 临时绕过上限：改用 `cargo build --jobs 24` 直接调用，或临时调大脚本内的 `$jobsCap`（脚本会无条件覆写 `CARGO_BUILD_JOBS`，预先设置的 `$env:CARGO_BUILD_JOBS` 不生效） |
 | cargo 参数被误解析 | 误用 `param` 语法传参 | 参数一律放在脚本名之后原样传递，不要写成脚本命名参数 |
 | 退出码未透传 | 外层使用管道或重定向包裹脚本 | 直接调用脚本；脚本自身已用 `exit $LASTEXITCODE` 透传 |
 
