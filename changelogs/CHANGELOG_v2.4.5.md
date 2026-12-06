@@ -1,3 +1,24 @@
+### 修复就寝守则状态行在准备阶段永远显示「窗口外，不动作」（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
+
+**为什么**：安卓端的「试运行」probe 单独拼了一份 payload，漏掉 `prepareLead`。Kotlin 侧 `cfg.optInt("prepareLead", 0)` 拿到 0 后 `inPrepareWindow` 直接返回 false，于是准备窗口（默认 22:00–23:00）内阶段判定恒为 `OUTSIDE`——卡片右侧永远显示「窗口外，不动作」，真实阶段与「到点会做什么」全部被藏起来；只有点「立即执行」（它带了 `prepareLead`）才能看出差别。
+
+**缺陷修复**：
+
+- 新增 `buildCurfewPayload()`，试运行与立即执行共用同一份配置构造，彻底消除字段各自漂移；probe 改为 `buildCurfewPayload({ dryRun: true })`，两处 `useCallback` 依赖收敛到 builder。
+- 新增回归测试 `curfew_probe_payload_carries_prepare_lead`（`android/core-logic/src/wifi_curfew.rs`）：断言共享 builder 存在且含 `prepareLead`，并禁止再各自 `JSON.stringify({...enabled:...})` 拼 payload——修复前因找不到 builder 直接 panic（红）。
+
+**真机验证（RMX3300 / Android 15）**：
+
+| 阶段 | 系统时间（`cmd alarm set-time` 注入） | 观察结果 |
+| --- | --- | --- |
+| 准备 | 周日 22:40–22:44（窗口 22:00–23:00） | 手机连断开名单网络 i-wxxy，整段**保持连接未被断开**，符合「准备阶段有连接不打断」 |
+| 执行 | 周日 23:06 | 自动断开 i-wxxy 并连上放行网络 kiku-5G，同时把 kiku-5G 写进已保存网络（新增 netId 7） |
+| 恢复 | 次日 08:01–08:03（出窗口） | `cmd wifi connect-network i-wxxy open` 可再次连上，证明执行阶段的禁用在出窗口后被解除 |
+
+时间注入用的是 `cmd alarm set-time`（`date` 需要 root，本机 adb shell 无 su），测完已恢复真实时间并把 `auto_time` 置回 1、删掉测试期间自动保存的 kiku-5G。
+
+**验证**：安卓 `cargo test --lib`（android/core-logic）28 passed / 0 failed；`npx tsc --noEmit --incremental` 无输出。
+
 ### 安卓构建资产入库：Gradle 生成文件与本机构建脚本（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
 
 **为什么**：`android/src-tauri/gen/android/tauri.settings.gradle` 与 `gen/android/app/tauri.build.gradle.kts` 被 gitignore，而 tauri 以「`gen/android` 目录是否存在」判断工程是否已初始化——目录在、这两个文件不在，新克隆与 worktree 里直接解析失败（`Could not read script 'tauri.settings.gradle' as it does not exist`）。同理 `android/build-apk.ps1` 因硬编码本机 JDK 路径被排除在版本控制外，导致新环境没有构建入口。
