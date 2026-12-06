@@ -348,7 +348,7 @@ flowchart TD
 三条恢复日志（`KEY_BLOCKED_NET` / `KEY_WEAK_NET` / `KEY_SWITCH_DISABLED`）都可能在系统侧被用户删网络后残留成"永远恢复不了的 netId"，因此恢复路径按**逐条收缩**处理：
 
 - **可信列表才允许清理**：`currentValidNetIds()` 读一次 `cmd wifi list-networks`，只有 `WifiCurfewPolicy.successfulNetworkListing(raw)` 判定通过（首行是 `exit=0` **且**含 `Network Id` 表头）才解析成有效 netId 集合；错误文本、空输出、无执行通道一律返回 `null`。
-- **列表不可用不动日志**：`WifiCurfewPolicy.staleNetIds(recorded, validNetIds)` 在 `validNetIds == null` 时返回空集——列表读不到就把"缺失"当成"已删除"会误删整份恢复日志，等于放弃恢复。只有拿到可信列表后，缺失的 netId 才被判为已删除，直接移出日志并记一条 `forgetDeleted(<id>)=>ok`。
+- **列表不可用不动日志**：`WifiCurfewPolicy.staleNetIds(recorded, validNetIds)` 在 `validNetIds == null` 时返回空集——列表读不到就把"缺失"当成"已删除"会误删整份恢复日志，等于放弃恢复。只有拿到可信列表后，缺失的 netId 才被判为已删除，直接移出日志并记一条 `dropMissingConfig(<id>)=>ok`。
 - **每条成功即收缩**：`unblockWifi` / `recoverSwitchDisabled` 每成功恢复一个 netId 就立刻用 `persistNetIdJournal(key, remaining)` 同步写回（空集时 `remove(key)` 而不是写空集合），因此进程在循环中途崩溃后重跑也是幂等的，不会重复解禁已恢复的网络。
 - **非法记录不再静默跳过**：`raw.toIntOrNull()` 解析失败时记 `invalidNetId(<raw>)` 并把 `ok` 置假——旧实现直接 `continue`，坏记录既不清除也不报错，用户只看到恢复永远不成功。
 
@@ -588,6 +588,6 @@ Rust 侧 `update_cmds::install_update` 先 `canonicalize` 并校验落在 `updat
 | Android 14+ 上守则取不到 netId，断开动作退化为只能 disconnect | `cmd wifi status` 字段名从 `Network Id` 改为 `Net ID`，旧正则匹配不到 | 正则改为大小写不敏感的 `Net(?:work)? ID: (-?\d+)`，新旧字段名都认（见 6.8） |
 | 核心拿不到 Shizuku binder，守则 `cmd wifi` 与 SSID 读取静默失效 | 若把 `CoreService` 拆到独立进程：Shizuku binder 广播只发一次且只到主进程，独立进程注册接收器时广播已过 | 保持 `CoreService` 与 UI 同进程（Manifest 不写 `android:process`），binder 由 `ShizukuProvider` 直接注入本进程（见 9.2） |
 | 恢复失败被随后的弱信号结果覆盖，崩溃残留网络再无人恢复 | `run()` 在窗口外先 `restore` 再判弱信号，弱信号分支的返回值会盖掉 `restore-failed` | `restore` 返回 `action="restore-failed"` 时 `run()` 立即原样返回，Rust 侧保留跨拍重试标记（见 6.2） |
-| 用户删掉某条网络后，恢复日志里残留的 netId 让恢复永远不成功 | 系统侧已删除的 netId 解禁必失败，日志里那条记录永远留着 | 先 `currentValidNetIds()` 取可信列表，再由 `WifiCurfewPolicy.staleNetIds` 判出已删除的 netId，直接移出日志并记 `forgetDeleted`（见 6.3） |
+| 用户删掉某条网络后，恢复日志里残留的 netId 让恢复永远不成功 | 系统侧已删除的 netId 解禁必失败，日志里那条记录永远留着 | 先 `currentValidNetIds()` 取可信列表，再由 `WifiCurfewPolicy.staleNetIds` 判出已删除的 netId，直接移出日志并记 `dropMissingConfig`（见 6.3） |
 | `cmd wifi list-networks` 报错时恢复日志被整份清空 | 把"读不到列表"当成"所有网络都没了"，缺失即判删除 | `WifiCurfewPolicy.successfulNetworkListing` 要求首行 `exit=0` **且**含 `Network Id` 表头；列表不可信时 `staleNetIds` 返回空集，日志不动（见 6.3） |
 | 恢复日志里一条坏记录让恢复永远报失败却查不到原因 | 旧实现 `toIntOrNull()` 失败就 `continue`，既不清除也不记录 | 记一条 `invalidNetId(<raw>)` 并把 `ok` 置假，坏记录在 trace 里可见（见 6.3） |

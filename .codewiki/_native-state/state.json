@@ -2,23 +2,19 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "fb952ac068eca7b4403c4b2956be766773e5dd2a",
-    "headCommit": "8b589fc62e8cdc1d541c493ec78abacc4dd6624a"
+    "baseCommit": "8b589fc62e8cdc1d541c493ec78abacc4dd6624a",
+    "headCommit": "b166de0f8596d31a9d52fed0acc3b58b5b306f69"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "fb952ac068eca7b4403c4b2956be766773e5dd2a",
-    "headCommit": "8b589fc62e8cdc1d541c493ec78abacc4dd6624a",
+    "baseCommit": "8b589fc62e8cdc1d541c493ec78abacc4dd6624a",
+    "headCommit": "b166de0f8596d31a9d52fed0acc3b58b5b306f69",
     "committed": [
-      ".gitignore",
-      "android/build-apk.ps1",
       "android/core-logic/src/wifi_curfew.rs",
-      "android/frontend/src/network/NetworkPanel.tsx",
-      "android/src-tauri/gen/android/.gitignore",
-      "android/src-tauri/gen/android/app/.gitignore",
-      "android/src-tauri/gen/android/app/tauri.build.gradle.kts",
-      "android/src-tauri/gen/android/tauri.settings.gradle",
-      "changelogs/CHANGELOG_v2.4.5.md"
+      "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
+      "android/src-tauri/src/core/monitor.rs",
+      "changelogs/CHANGELOG_v2.4.5.md",
+      "tauri-app/src-tauri/src/monitor/wifi_curfew.rs"
     ],
     "staged": [],
     "unstaged": [],
@@ -31,11 +27,12 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "no_change",
+  "updateOutcome": "incremental",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxbeq9mc-7-native（67 个文件）"
+    "持久化基线 fb952ac 与本次 cw 基线 8b589fc 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxbjej60-d-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-06T05:35:07.384Z"
+  "updatedAt": "2026-12-06T07:52:43.702Z"
 }
