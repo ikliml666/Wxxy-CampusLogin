@@ -263,7 +263,10 @@ export function OnboardingWizard({ open, onClose, onUpdateConfig, onLogin, isLog
                   'absolute left-1/2 top-1/2 flex w-[88%] flex-col rounded-[2rem] p-6 min-[520px]:p-8',
                   // 项目统一卡面：靠柔光阴影 + 顶部高光区分层次，不用描边线
                   'onboarding-deck-card',
-                  isTop ? 'pointer-events-auto' : 'pointer-events-none',
+                  // 被盖住的卡带层间暗影；飞出中的卡浮在最上层，不算「被盖住」
+                  isTop ? 'pointer-events-auto'
+                    : isExiting ? 'pointer-events-none'
+                      : 'onboarding-deck-card--behind pointer-events-none',
                 )}
                 style={{
                   // 背景与圆角走内联：全局 `.bg-card` 规则带 !important，会把圆角压回 16px

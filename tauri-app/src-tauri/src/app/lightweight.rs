@@ -44,7 +44,9 @@ pub struct WindowGeometry {
 }
 
 /// 默认窗口布局代次：改 tauri.conf.json 的默认窗口尺寸/落位方式时 +1。
-/// 1 = 1360×768 居中；2 = 1360×720 居中（2026-12-06 窗口收敛）。
+/// 0 = 落盘文件没有 layout 字段的旧格式（1360×768 时代写的，必然作废）；
+/// 2 = 1360×720 居中（2026-12-06 窗口收敛）。改默认窗口尺寸时：改 conf、+1 本常量、
+/// 同步 tests::默认主窗口_收敛为1360x720且居中 的断言，三件事一起做。
 pub const GEOMETRY_LAYOUT_GENERATION: u32 = 2;
 
 pub fn is_lightweight_active() -> bool {
@@ -344,8 +346,8 @@ mod tests {
     #[test]
     fn 几何离屏校验_与任一显示器相交即有效() {
         let monitors = vec![(0i32, 0i32, 1920u32, 1080u32), (1920, 0, 1920, 1080)];
-        let on = WindowGeometry { x: 100.0, y: 100.0, width: 1360.0, height: 768.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
-        let off = WindowGeometry { x: 5000.0, y: 100.0, width: 1360.0, height: 768.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let on = WindowGeometry { x: 100.0, y: 100.0, width: 1360.0, height: 720.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let off = WindowGeometry { x: 5000.0, y: 100.0, width: 1360.0, height: 720.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(geometry_is_on_screen(&on, &monitors));
         assert!(!geometry_is_on_screen(&off, &monitors));
     }
@@ -400,9 +402,9 @@ mod tests {
     #[test]
     fn 几何离屏校验_副屏负坐标() {
         let monitors = vec![(-1920i32, 0i32, 1920u32, 1080u32), (0, 0, 1920, 1080)];
-        let on_left = WindowGeometry { x: -1800.0, y: 50.0, width: 1360.0, height: 768.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let on_left = WindowGeometry { x: -1800.0, y: 50.0, width: 1360.0, height: 720.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(geometry_is_on_screen(&on_left, &monitors));
-        let far_left = WindowGeometry { x: -4000.0, y: 50.0, width: 1360.0, height: 768.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let far_left = WindowGeometry { x: -4000.0, y: 50.0, width: 1360.0, height: 720.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(!geometry_is_on_screen(&far_left, &monitors));
     }
 
@@ -453,7 +455,10 @@ mod tests {
         assert_eq!(main["width"].as_u64(), Some(1360));
         assert_eq!(main["height"].as_u64(), Some(720));
         assert_eq!(main["center"].as_bool(), Some(true));
-        assert_eq!(GEOMETRY_LAYOUT_GENERATION, 2);
+        assert_eq!(
+            GEOMETRY_LAYOUT_GENERATION, 2,
+            "改了默认窗口尺寸就必须同时 +1 GEOMETRY_LAYOUT_GENERATION 并更新本断言，否则旧几何不会作废"
+        );
     }
 
     #[test]

@@ -7,16 +7,17 @@
 - `tauri-app/src-tauri/tauri.conf.json`：主窗口默认 1360×768 → 1360×720（`center: true` 原本就有）。只改配置不够——`window_geometry.json` 会恢复上次几何，老用户被锁在旧尺寸/旧位置上，新默认一次都不生效。
 - `tauri-app/src-tauri/src/app/lightweight.rs`：`WindowGeometry` 增加 `layout` 布局代次（`GEOMETRY_LAYOUT_GENERATION = 2`），`load_geometry` 丢弃非当前代次的落盘几何、回落到配置默认（居中）。以后改默认窗口尺寸时同步 +1，只作废一次，之后继续记忆用户自己的拖拽。
 - `tauri-app/frontend/src/settings/OnboardingWizard.tsx`：第 3 步运营商三块由竖排改为三等宽横排（名称在上、绑定状态在下、选中角标在右上角），窗口收缩后表单与主操作仍能一屏放下。
-- `tauri-app/frontend/src/index.css`：`.onboarding-deck-card` 增加朝上投影，新增 `.onboarding-deck-card--behind::before` 内侧暗影（浅色 0.6 / 深色 0.62）。叠卡时后卡只从顶卡上方露出十几像素，顶卡把暗角压在这条卡边上，四张白卡才分得出层次。
+- `tauri-app/frontend/src/index.css` 与 `android/frontend/src/index.css`（同一套数值）：`.onboarding-deck-card` 增加朝上投影，新增 `.onboarding-deck-card--behind::before` 内侧暗影（浅色 0.6 / 深色 0.62）；两端 `OnboardingWizard.tsx` 给被盖住的卡挂该类（飞出中的卡浮在最上层，不挂）。叠卡时后卡只从顶卡上方露出十几像素，顶卡把暗角压在这条卡边上，四张白卡才分得出层次。
 
 **验证**：
 
-- `npx tsc --noEmit --incremental` 0 错；`npx vitest run src/settings` 7 passed。
+- 桌面端：`npx tsc --noEmit --incremental` 0 错；`npx vitest run src/settings` 7 passed。
+- 安卓端：`npx tsc --noEmit --incremental` 0 错；`npx vitest run` 68 passed；vite mock（412×915 手机视口）+ CDP 从设置页「打开新手指引」进入，4 张卡里 3 张被盖住的卡都带上 `--behind`，叠卡层间阴影已出图。
 - `cargo test --lib app::lightweight` 16 passed，含新增的 `旧布局代次几何不参与恢复` 与 `默认主窗口_收敛为1360x720且居中`（后者直接解析 `tauri.conf.json` 断言宽高与居中）。
 - vite mock + headless Chrome（CDP，1360×720 视口）：dashboard / account / settings / monitor 四页 `documentElement.scrollHeight == clientHeight == 720`，无横向溢出；引导第 3 步三列横排生效；叠卡层间阴影浅色与深色分别出图核对。
 - 未在真实 Tauri 窗口里复测尺寸与居中：本机有正在运行的应用实例（单实例守卫会拦截新实例），需重启应用后确认实际观感。
 
-安卓端未同步（用户明确要求本次不同步）。
+安卓端：运营商横排按用户要求不同步（安卓仍是竖排三行）；卡堆层间阴影属通用视觉改进，按 AGENTS.md「通用改进双端同步」在本次一并同步，两端同一套数值。
 
 ### 明确「断开连接绝不删除已保存网络」并加约束测试（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
 
