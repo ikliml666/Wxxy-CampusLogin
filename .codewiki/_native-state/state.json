@@ -2,37 +2,39 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "b3592e7819eb2374db9c6e44c929e9253455e975",
-    "headCommit": "d0308090ce6c0038275f9515537c7fdd364603a8"
+    "baseCommit": "d0308090ce6c0038275f9515537c7fdd364603a8",
+    "headCommit": "58c69ccb724a5af86aab9858355a55c2adea3217"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "b3592e7819eb2374db9c6e44c929e9253455e975",
-    "headCommit": "d0308090ce6c0038275f9515537c7fdd364603a8",
+    "baseCommit": "d0308090ce6c0038275f9515537c7fdd364603a8",
+    "headCommit": "58c69ccb724a5af86aab9858355a55c2adea3217",
     "committed": [
-      "android/core-logic/src/wifi_curfew.rs",
-      "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicy.kt",
-      "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
-      "android/plugins/foreground-service/android/src/test/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicyTest.kt",
-      "changelogs/CHANGELOG_v2.4.5.md",
-      "tauri-app/src-tauri/src/monitor/wifi_curfew.rs"
+      "android/frontend/src/network/NetworkPanel.tsx",
+      "changelogs/CHANGELOG_v2.4.5.md"
     ],
     "staged": [],
-    "unstaged": [],
+    "unstaged": [
+      "android/src-tauri/gen/schemas/acl-manifests.json"
+    ],
     "untracked": [],
     "deleted": [],
     "renamed": [],
     "reason": ""
   },
-  "unconsumed": [],
+  "unconsumed": [
+    "android/src-tauri/gen/schemas/acl-manifests.json"
+  ],
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "no_change",
+  "updateOutcome": "incremental",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxakz0hf-9-native（67 个文件）"
+    "持久化基线 b3592e7 与本次 cw 基线 d030809 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "工作区未提交改动已合成临时 commit bca4447d819e（1 个文件，不挂 ref）：本轮记账指向它，下一轮增量据此对齐",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxb6mnf4-1-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-05T15:42:06.509Z"
+  "updatedAt": "2026-12-06T01:56:59.017Z"
 }
