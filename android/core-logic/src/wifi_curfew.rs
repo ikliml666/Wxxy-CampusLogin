@@ -45,6 +45,36 @@ mod tests {
     }
 
     #[test]
+    fn prepare_phase_is_structurally_non_destructive() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
+        );
+        let Ok(src) = std::fs::read_to_string(path) else {
+            return;
+        };
+        // 准备窗口的有连接早退必须出现在断开名单禁用之前，否则准备阶段会提前断网
+        let prepare_return = src
+            .find("prepareConnectAllowed(current)")
+            .expect("准备窗口缺少「有连接不打断」的早退判定");
+        let disable_call = src
+            .find("disableBlockedNetworks(saved, excluded, allowed)")
+            .expect("缺少断开名单禁用调用");
+        assert!(
+            prepare_return < disable_call,
+            "准备窗口的早退必须先于断开名单禁用，否则准备阶段会提前断网"
+        );
+        // 禁用名单必须由阶段权限门控：准备阶段不得执行
+        let gate_start = src[..disable_call]
+            .rfind("if (")
+            .expect("禁用调用前应有 if 门控");
+        let gate = &src[gate_start..disable_call];
+        assert!(
+            gate.contains("destructiveAllowed"),
+            "断开名单禁用必须由 destructiveAllowed(phase) 门控，准备阶段不得执行"
+        );
+    }
+
+    #[test]
     fn switch_target_leaves_wal_only_after_connection_confirmation() {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
             "../plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",

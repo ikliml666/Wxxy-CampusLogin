@@ -1,3 +1,16 @@
+### WiFi 就寝守则准备/执行阶段职责分层（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
+
+**为什么**：此前「准备窗口」（切换时刻前 N 分钟）与正式执行只是或进同一分支，准备阶段就已经在禁用断开名单、断开当前连接、切换放行网络——等于把「23:00 断网」提前到了准备开始那一刻（默认 22:00），准备名不副实，两阶段没有职责分层。
+
+**行为调整**：引入「阶段→动作权限」模型，两端对称实现（安卓 `WifiCurfewPolicy.kt` 的 `Phase`/`phase`/`destructiveAllowed`/`prepareConnectAllowed`，桌面 `config/wifi_curfew.rs` 的 `CurfewPhase`/`curfew_phase`/`destructive_allowed`/`prepare_connect_allowed`）：
+
+- **准备窗口**只做非破坏预备：已连放行网络→保持；当前有其它连接（含断开名单，用户仍在合法用网）→预检待命，不断开、不禁用；完全未连接→提前补位连上放行网络，让到点切换零成本。安卓返回可识别的 `prepare` 动作，前端试运行显示「准备中，到点才断开」。
+- **正式窗口**（到点起，inWindow 优先于 preparing）才执行禁用断开名单→断开当前被禁连接→重连放行网络（分钟重试）。
+- 崩溃恢复（收回 `enableNetwork` 连带禁用）不限阶段保留；准备阶段的判定不污染正式窗口，每拍仍以实际状态重新决策。
+- 安卓巡检门控 `active = in_window || preparing` 原本就覆盖准备窗口，无需改门控，仅同步注释语义。
+
+**验证**：先红后绿——Kotlin `WifiCurfewPolicyTest` 新增 2 项阶段权限用例（红：Unresolved reference Phase/phase/destructiveAllowed/prepareConnectAllowed），core-logic 新增结构断言 `prepare_phase_is_structurally_non_destructive`（红：准备窗口缺少「有连接不打断」的早退判定；锁定准备早退必须先于禁用名单、且禁用受 destructiveAllowed 门控），桌面 `config::wifi_curfew` 新增 2 项同语义用例（红：E0425）。转绿：Windows lib 752 passed/0 failed/7 ignored（含新增 2）、core-logic 26/26、Kotlin 6/6、安卓前端 68/68 与 tsc exit 0、`cargo check --target aarch64-linux-android --all-targets` exit 0。准备窗口因切换时刻固定 23:00、白天无法真机落入，其行为由纯函数与结构断言覆盖；正式窗口链路走真机复验。
+
 ### 安卓 WiFi 守则新增「立即执行」调试按钮（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
 
 **为什么**：真机验证断开→重连放行网络需要跳过就寝时段判定，此前只有不产生副作用的「试运行」，没有真实执行的界面入口。

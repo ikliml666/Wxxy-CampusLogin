@@ -28,6 +28,27 @@ class WifiCurfewPolicyTest {
     }
 
     @Test
+    fun preparePhaseNeverRunsDestructiveActions() {
+        // 准备与执行的关系：时段可以重叠判定，但动作权限按阶段分开
+        assertEquals(WifiCurfewPolicy.Phase.ACTIVE, WifiCurfewPolicy.phase(inWindow = true, preparing = false))
+        assertEquals(WifiCurfewPolicy.Phase.ACTIVE, WifiCurfewPolicy.phase(inWindow = true, preparing = true))
+        assertEquals(WifiCurfewPolicy.Phase.PREPARE, WifiCurfewPolicy.phase(inWindow = false, preparing = true))
+        assertEquals(WifiCurfewPolicy.Phase.OUTSIDE, WifiCurfewPolicy.phase(inWindow = false, preparing = false))
+        // 禁用断开名单、断开当前连接只在正式窗口允许
+        assertTrue(WifiCurfewPolicy.destructiveAllowed(WifiCurfewPolicy.Phase.ACTIVE))
+        assertFalse(WifiCurfewPolicy.destructiveAllowed(WifiCurfewPolicy.Phase.PREPARE))
+        assertFalse(WifiCurfewPolicy.destructiveAllowed(WifiCurfewPolicy.Phase.OUTSIDE))
+    }
+
+    @Test
+    fun prepareConnectsOnlyWhenNothingIsConnected() {
+        // 用户正在用网（含断开名单网络）时准备阶段不打断；完全未连接才提前补位
+        assertTrue(WifiCurfewPolicy.prepareConnectAllowed(""))
+        assertFalse(WifiCurfewPolicy.prepareConnectAllowed("i-wxxy"))
+        assertFalse(WifiCurfewPolicy.prepareConnectAllowed("kiku-5G"))
+    }
+
+    @Test
     fun staleJournalIdsAreForgottenOnlyAfterSuccessfulSystemListing() {
         val recorded = setOf("1", "2", "3", "bad")
         assertEquals(

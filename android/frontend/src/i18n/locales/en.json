@@ -381,6 +381,7 @@
     "wifiCurfewSwitchTo": "Will switch to \"{{name}}\"",
     "wifiCurfewWillOff": "Current WiFi will be disconnected",
     "wifiCurfewWillRestore": "Outside the window",
+    "wifiCurfewPrepareIdle": "Preparing; no disconnect until the window",
     "wifiCurfewAllowedDesc": "Preferred during the window; switching reuses the credential the system already saved",
     "wifiCurfewInOtherList": "In the other list",
     "wifiCurfewWeakSignal": "Weak signal",

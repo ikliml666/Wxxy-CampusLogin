@@ -4,6 +4,19 @@ package com.campuslogin.plugin.monitorservice
 internal object WifiCurfewPolicy {
     const val RETRY_INTERVAL_MS = 60_000L
 
+    /** 窗口阶段：准备与正式执行共用时段判定，但动作权限按阶段分开。 */
+    enum class Phase { OUTSIDE, PREPARE, ACTIVE }
+
+    /** 到点那一刻起由正式窗口接管：inWindow 优先于 preparing。 */
+    fun phase(inWindow: Boolean, preparing: Boolean): Phase =
+        if (inWindow) Phase.ACTIVE else if (preparing) Phase.PREPARE else Phase.OUTSIDE
+
+    /** 禁用断开名单、断开当前连接只在正式窗口允许；准备窗口绝不做破坏性动作。 */
+    fun destructiveAllowed(phase: Phase): Boolean = phase == Phase.ACTIVE
+
+    /** 准备窗口只在完全未连接时提前补位连放行网络；有连接（含断开名单）一律不打断。 */
+    fun prepareConnectAllowed(currentSsid: String): Boolean = currentSsid.isEmpty()
+
     fun shouldAttempt(nowMs: Long, lastAttemptMs: Long): Boolean {
         if (lastAttemptMs == 0L) return true
         val elapsed = nowMs - lastAttemptMs

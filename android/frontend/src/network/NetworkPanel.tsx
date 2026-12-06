@@ -45,6 +45,8 @@ function curfewProbeActionLabel(
       return t('network.wifiCurfewWillOff')
     case 'would-restore':
       return t('network.wifiCurfewWillRestore')
+    case 'prepare':
+      return t('network.wifiCurfewPrepareIdle')
     default:
       return ''
   }
