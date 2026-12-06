@@ -114,7 +114,7 @@ sequenceDiagram
 | 前端(除非 `-SkipFrontend`) | 仅当 `android/frontend/node_modules` 缺失才执行 `npm install`,随后**每次**执行 `npx vite build`(Tauri CLI 不会自行构建前端,跳过会把旧页面打进 APK) |
 | 清理旧包 | 先删除 `src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk`,避免 gradle 判 up-to-date 时误把旧包当成新产物 |
 | 打包 | `node ..\tauri-app\node_modules\@tauri-apps\cli\tauri.js android build --target aarch64 --apk` |
-| 还原生成文件 | 构建结束(含失败)后调用 `Restore-TauriAndroidGeneratedFiles`,对 `android/src-tauri/gen/android/tauri.settings.gradle` 与 `app/tauri.build.gradle.kts` 这两个**已跟踪**文件执行 `git checkout --`,把 CLI 写回的绝对路径与被截断的插件清单还原成入库形态 |
+| 还原生成文件 | 构建结束(含失败)后调用 `Restore-TauriAndroidGeneratedFiles`,对 `android/src-tauri/gen/android/tauri.settings.gradle` 与 `app/tauri.build.gradle.kts` 这两个**已跟踪**文件执行 `git checkout --`,把 CLI 写回的绝对路径与被截断的插件清单还原成入库形态。函数先 `Push-Location (Join-Path $root "..")` 回到**仓库根**再查:列表里存的是仓库根相对路径(`android/src-tauri/...`),而脚本自身位于 `android/` 子目录,不先回根会把 `git ls-files --error-unmatch` 查成 `android/android/...`,永远匹配不到,还原被静默跳过 |
 | 签名确认 | 取 SDK `build-tools` 中最新的 `apksigner` 执行 `verify --print-certs`;已签名(gradle `release` 的 `signingConfig`)直接放行,仅当确实未签名时才补 `zipalign -f -p 4` + `apksigner sign --ks ~/.android/debug.keystore`(口令 `android`) |
 
 产物固定为 `android/src-tauri/gen/android/app/build/outputs/apk/universal/release/Wxxy-CampusLogin_<版本>.apk`,脚本最后打印其绝对路径与体积(MB)。构建链的其余细节(签名策略、`tauri.settings.gradle` 入库形态、CI 交叉编译门禁)见 [build_deployment_configuration_android_build](build-deployment-configuration-android-build.md)。
