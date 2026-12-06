@@ -2,8 +2,37 @@ name: quality
 
 on:
   push:
+    # CodeWiki 自动编译产物与纯文档提交不改代码/契约，跑全套测试只会制造假红。
+    # 脚本、workflow、源码或 package-lock 变化不在忽略列表里，仍会正常触发。
+    paths-ignore:
+      - '.codewiki/**'
+      - 'CodeWiki.md'
+      - 'changelogs/**'
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'LICENSE-ASSETS.md'
+      - 'THIRD-PARTY-NOTICES.md'
+      - 'dsh-git-worktree-issues.md'
   pull_request:
+    paths-ignore:
+      - '.codewiki/**'
+      - 'CodeWiki.md'
+      - 'changelogs/**'
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'LICENSE-ASSETS.md'
+      - 'THIRD-PARTY-NOTICES.md'
+      - 'dsh-git-worktree-issues.md'
   workflow_dispatch:
+
+# 同一分支的新推送取消旧的进行中运行，避免占用并发额度。
+concurrency:
+  group: quality-${{ github.ref }}
+  cancel-in-progress: true
+
+# 依赖缓存与构建缓存全部落在仓库 target-tmp，与本地 project-build-cache.ps1 口径一致。
+env:
+  npm_config_cache: ${{ github.workspace }}\target-tmp\npm-cache
 
 jobs:
   contract-and-frontend:
@@ -15,8 +44,22 @@ jobs:
         with:
           node-version: '22'
 
+      - name: 缓存 npm 依赖（项目内 target-tmp）
+        uses: actions/cache@v4
+        with:
+          path: target-tmp/npm-cache
+          key: ${{ runner.os }}-npm-${{ hashFiles('**/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-npm-
+
       - name: 契约 CLI 自测（node:test）
         run: node --test scripts/test/check-contract.test.mjs
+
+      - name: Config DTO 生成器自测（node:test）
+        run: node --test scripts/test/config-dto.test.mjs
+
+      - name: Config DTO 快照校验（--check）
+        run: node scripts/config-dto.mjs --check shared/frontend/dto
 
       - name: 契约快照校验（--check）
         run: node scripts/check-contract.mjs --check contracts/tauri-contract.json
@@ -52,6 +95,95 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      - name: 缓存桌面 Cargo 产物与依赖（项目内 target-tmp）
+        uses: actions/cache@v4
+        with:
+          path: |
+            target-tmp/cargo/desktop
+            target-tmp/cargo-home/registry
+            target-tmp/cargo-home/git
+          key: ${{ runner.os }}-desktop-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-desktop-cargo-
+
       - name: 桌面 Rust 单测（cargo test）
+        shell: pwsh
         working-directory: tauri-app/src-tauri
-        run: cargo test
+        run: |
+          . ../../scripts/project-build-cache.ps1
+          Use-ProjectBuildCache -Target desktop
+          Use-ProjectMSVC
+          cargo test
+
+      - name: 无头 core 构建（--no-default-features，不得解析 Tauri）
+        shell: pwsh
+        working-directory: tauri-app/src-tauri
+        run: |
+          . ../../scripts/project-build-cache.ps1
+          Use-ProjectBuildCache -Target desktop
+          Use-ProjectMSVC
+          cargo build --no-default-features --bin campus-login-core
+
+      - name: core 依赖边界断言（core_dependency_boundary，含 cargo tree）
+        shell: pwsh
+        working-directory: tauri-app/src-tauri
+        run: |
+          . ../../scripts/project-build-cache.ps1
+          Use-ProjectBuildCache -Target desktop
+          Use-ProjectMSVC
+          cargo test --test core_dependency_boundary
+
+  android-rust-cross:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4
+
+      - name: 安装 NDK 27.0.12077973（与本机验证基线同版本）
+        shell: pwsh
+        run: sdkmanager "ndk;27.0.12077973"
+
+      - name: 缓存安卓 Cargo 产物与依赖（项目内 target-tmp）
+        uses: actions/cache@v4
+        with:
+          path: |
+            target-tmp/cargo/android
+            target-tmp/cargo-home/registry
+            target-tmp/cargo-home/git
+          key: ${{ runner.os }}-android-cargo-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-android-cargo-
+
+      - name: 配置 NDK 工具链（API 29 与 minSdkVersion 对齐；AR 用 .exe、clang 用 .cmd）
+        shell: pwsh
+        run: |
+          $ndk = Join-Path $env:ANDROID_HOME "ndk\27.0.12077973"
+          if (-not (Test-Path -LiteralPath $ndk)) { throw "NDK 未安装：$ndk" }
+          $bin = Join-Path $ndk "toolchains\llvm\prebuilt\windows-x86_64\bin"
+          if (-not (Test-Path -LiteralPath (Join-Path $bin "llvm-ar.exe"))) { throw "llvm-ar.exe 缺失：$bin" }
+          if (-not (Test-Path -LiteralPath (Join-Path $bin "aarch64-linux-android29-clang.cmd"))) { throw "clang 包装缺失：$bin" }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value "ANDROID_NDK_HOME=$ndk"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER=aarch64-linux-android29-clang.cmd"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value "CC_aarch64_linux_android=aarch64-linux-android29-clang.cmd"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value "CXX_aarch64_linux_android=aarch64-linux-android29-clang++.cmd"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Encoding utf8 -Value "AR_aarch64_linux_android=llvm-ar.exe"
+          Add-Content -LiteralPath $env:GITHUB_PATH -Encoding utf8 -Value $bin
+
+      - name: 安卓 aarch64 交叉编译检查（cargo check --all-targets）
+        shell: pwsh
+        working-directory: android/src-tauri
+        run: |
+          . ../../scripts/project-build-cache.ps1
+          Use-ProjectBuildCache -Target android
+          Use-ProjectMSVC
+          cargo check --target aarch64-linux-android --all-targets

@@ -16,7 +16,7 @@ export function useAccount() {
     activeAccount: s.activeAccount,
     setAccounts: s.setAccounts,
     setActiveAccount: s.setActiveAccount,
-    updateConfig: s.updateConfig,
+    applyBackendSnapshot: s.applyBackendSnapshot,
   })))
   const logToastStore = useLogToastStore(useShallow((s) => ({
     addToast: s.addToast,
@@ -42,7 +42,7 @@ export function useAccount() {
         store.addToast(i18next.t('account.saveFailed'), 'error', result.message || i18next.t('common.unknownError'))
         return false
       }
-      if (result?.config) store.updateConfig(result.config)
+      if (result?.config) store.applyBackendSnapshot(result.config)
       if (result?.activeAccount) store.setActiveAccount(result.activeAccount)
       store.addToast(i18next.t('account.saveSuccess'), 'success')
     } catch (e: unknown) {
@@ -52,7 +52,7 @@ export function useAccount() {
     }
     await refreshAccounts()
     return ok
-  }, [api, store.updateConfig, store.setActiveAccount, store.addToast, refreshAccounts])
+  }, [api, store.applyBackendSnapshot, store.setActiveAccount, store.addToast, refreshAccounts])
 
   const handleDeleteAccount = useCallback(async (name: string) => {
     let result
@@ -70,9 +70,9 @@ export function useAccount() {
     // 历史缺陷：删除活跃账号后不应用返回的 activeAccount/config，
     // UI 仍显示已删除账号名；后端曾仅内存清空不落盘，重启后配置指向已删除账号。
     if (result?.activeAccount !== undefined) store.setActiveAccount(result.activeAccount)
-    if (result?.config) store.updateConfig(result.config)
+    if (result?.config) store.applyBackendSnapshot(result.config)
     await refreshAccounts()
-  }, [api, store.setActiveAccount, store.updateConfig, store.addToast, refreshAccounts])
+  }, [api, store.setActiveAccount, store.applyBackendSnapshot, store.addToast, refreshAccounts])
 
   const handleSwitchAccount = useCallback(async (name: string) => {
     // 已有切换进行中：复用该 promise（内部全捕获、永不 reject，安全共享）
@@ -84,7 +84,7 @@ export function useAccount() {
           store.addToast(i18next.t('account.switchFailed'), 'error', result.message || i18next.t('common.unknownError'))
           return
         }
-        if (result?.config) store.updateConfig(result.config)
+        if (result?.config) store.applyBackendSnapshot(result.config)
         // 历史缺陷（R4）：曾用 `if (result?.activeAccount)` 真值判断，后端返回空串
         // （或字段缺失外的其他 falsy 值）时跳过 setActiveAccount，页面高亮不切换、
         // 需手动刷新。改为与 handleDeleteAccount 一致的 `!== undefined` 判断。
@@ -103,7 +103,7 @@ export function useAccount() {
       // 仅清掉自己的引用：并发场景后写者已覆盖，防止误清新任务
       if (switchInFlight === exec) switchInFlight = null
     }
-  }, [api, store.updateConfig, store.setActiveAccount, store.addToast, refreshAccounts])
+  }, [api, store.applyBackendSnapshot, store.setActiveAccount, store.addToast, refreshAccounts])
 
   // 账号改名：只改显示名（id 与激活状态不动）；失败把后端 message 透出，
   // 返回是否成功供调用方决定是否退出内联编辑
@@ -121,11 +121,11 @@ export function useAccount() {
       return false
     }
     if (result?.activeAccount !== undefined) store.setActiveAccount(result.activeAccount)
-    if (result?.config) store.updateConfig(result.config)
+    if (result?.config) store.applyBackendSnapshot(result.config)
     store.addToast(i18next.t('account.renameSuccess'), 'success')
     await refreshAccounts()
     return true
-  }, [api, store.updateConfig, store.setActiveAccount, store.addToast, refreshAccounts])
+  }, [api, store.applyBackendSnapshot, store.setActiveAccount, store.addToast, refreshAccounts])
 
   return {
     ...store,

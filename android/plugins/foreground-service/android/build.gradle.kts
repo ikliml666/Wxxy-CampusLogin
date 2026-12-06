@@ -33,4 +33,5 @@ dependencies {
     // 靠 api 传递依赖才拿得到类。
     api("dev.rikka.shizuku:api:13.1.5")
     api("dev.rikka.shizuku:provider:13.1.5")
+    testImplementation("junit:junit:4.13.2")
 }

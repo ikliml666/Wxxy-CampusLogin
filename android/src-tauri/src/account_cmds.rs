@@ -47,15 +47,20 @@ pub struct AccountResult {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub display_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub config: Option<serde_json::Value>,
+    pub config: Option<Settings>,
 }
 
 impl AccountResult {
-    fn ok(config: serde_json::Value) -> Self {
+    fn ok(config: Settings) -> Self {
         Self { success: true, message: None, active_account: None, display_name: None, config: Some(config) }
     }
-    fn ok_with_account(account: String, config: serde_json::Value) -> Self {
+    fn ok_with_account(account: String, config: Settings) -> Self {
         Self { success: true, message: None, active_account: Some(account), display_name: None, config: Some(config) }
+    }
+    /// 与桌面 AccountResult::create_success() 同契约：新建不改主配置、不切账号，
+    /// 只表示档案已创建，绝不携带 config / activeAccount / displayName / message。
+    fn create_success() -> Self {
+        Self { success: true, message: None, active_account: None, display_name: None, config: None }
     }
     fn err(msg: &str) -> Self {
         Self { success: false, message: Some(msg.to_string()), active_account: None, display_name: None, config: None }
@@ -137,7 +142,7 @@ async fn load_account_file(path: &PathBuf, bridge: &CryptoBridge) -> Result<Opti
     Ok(Some(config_state::load_file(path, bridge).await?))
 }
 
-async fn persist_current(app: &tauri::AppHandle, merged: &Settings) -> Result<serde_json::Value, String> {
+async fn persist_current(app: &tauri::AppHandle, merged: &Settings) -> Result<Settings, String> {
     let bridge = CryptoBridge::from_app(app);
     let dir = app
         .path()
@@ -147,7 +152,7 @@ async fn persist_current(app: &tauri::AppHandle, merged: &Settings) -> Result<se
     if let Ok(mut cache) = app.state::<crate::android_state::AndroidState>().config.lock() {
         *cache = Some(merged.clone());
     }
-    Ok(config_state::masked_for_display(merged))
+    Ok(config_state::masked_for_display_typed(merged))
 }
 
 #[tauri::command]
@@ -258,7 +263,7 @@ pub async fn create_account(
     };
     config_state::save_file(&path, &bridge, &account).await?;
     campus_login_lib::log_info!("account", "新建账号档案: {}", safe_name);
-    Ok(AccountResult::ok_with_account(safe_name, serde_json::Value::Null))
+    Ok(AccountResult::create_success())
 }
 
 /// 另存账号合并规则(纯函数,与桌面 save_current_as_account 同构,可单测)。
@@ -326,7 +331,7 @@ pub async fn delete_account(
         crate::core_bridge_cmds::restore_avoid_bad_wifi_via_core(&app).await;
         return Ok(AccountResult { success: true, message: None, active_account: Some(String::new()), display_name: None, config: Some(display) });
     }
-    Ok(AccountResult::ok(config_state::masked_for_display(&current)))
+    Ok(AccountResult::ok(config_state::masked_for_display_typed(&current)))
 }
 
 #[tauri::command]
@@ -361,7 +366,7 @@ pub async fn rename_account(
         persist_current(&app, &current).await?;
     }
     let active = current.active_account.clone();
-    let display = config_state::masked_for_display(&current);
+    let display = config_state::masked_for_display_typed(&current);
     let mut result = AccountResult::ok_with_account(active, display);
     result.display_name = Some(new_name.clone());
     campus_login_lib::log_info!("account", "账号改名: {} -> {}", account_id, new_name);
@@ -477,6 +482,33 @@ async fn auto_create_account_in(
 #[allow(non_snake_case)]
 mod tests {
     use super::*;
+
+    /// 历史缺陷（2026-12）：create_account 曾返回 ok_with_account(id, Value::Null)，
+    /// 序列化含 activeAccount 与 config:null，前端据此把"新建"误当"切换/落地默认配置"，
+    /// 与桌面 AccountResult::create_success() 契约不一致。这里锁序列化形状：只有 success。
+    #[test]
+    fn create_success_序列化只含success() {
+        let v = serde_json::to_value(AccountResult::create_success()).unwrap();
+        assert_eq!(v, serde_json::json!({ "success": true }));
+    }
+
+    /// AccountResult.config 必须是强类型 Settings，且携带的是掩码出口产物，
+    /// 任何明文密码 / VPN 密文都不得出站。
+    #[test]
+    fn account_result_config_强类型且掩码出站() {
+        let mut s = settings_with("user", "secret_pass");
+        s.vpn_password_enc = "keystore-cipher".to_string();
+        let masked = config_state::masked_for_display_typed(&s);
+        assert_eq!(masked.password, "***");
+        assert_eq!(masked.vpn_password_enc, "***");
+        let r = AccountResult::ok(masked);
+        let v = serde_json::to_value(&r).unwrap();
+        assert_eq!(v["config"]["password"], "***");
+        assert_eq!(v["config"]["vpnPasswordEnc"], "***");
+        let text = v.to_string();
+        assert!(!text.contains("secret_pass"), "明文密码不得出站");
+        assert!(!text.contains("keystore-cipher"), "VPN 密文不得出站");
+    }
 
     #[test]
     fn 账号名消毒_放行合法字符() {

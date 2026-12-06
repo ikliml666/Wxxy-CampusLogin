@@ -10,36 +10,25 @@ import org.json.JSONObject
 import java.util.Calendar
 
 /**
- * WiFi 就寝守则的安卓执行器（主进程 CoreService）。
+ * WiFi 连接管控的安卓执行器（主进程 CoreService）。
  *
- * **窗口内的目标状态是「待在放行网络上」，动作都不改变系统里保存的配置**：
- * 1. 已连放行网络 → 不动；连着其它网络或没连 → 按 networkId 调系统
- *    `IWifiManager#enableNetwork(netId, true)` 主动切过去，**走系统已存凭据，不需要
- *    明文密码**（`cmd wifi connect-network` 对 wpa2/wpa3/wep 强制要显式密码，拿不到系统
- *    加密凭据，是我方旧实现切不动加密网络的根因）。disableOthers=true 的系统副作用是
- *    **把目标以外的已存网络全部持久禁用**——切换前全量快照 netIds（受理过的目标
- *    netId 逐个移出），失败立即放回、成功保留到出窗恢复（2026-11-18 修复：此前
- *    副作用无人撤销，用户连着的热点被禁且系统不会自动连回，表现为「开启管控后
- *    连接热点自己断开」）；尝试失败的放行目标本窗口内不再重试（连上放行网络或
- *    出窗清空），避免每拍把用户正连着的网络禁掉再放回；
- * 2. 放行目标连不上，且当前网络命中断开名单 → `cmd wifi set-wifi-enabled disabled`
- *    关掉 WiFi 走流量，次日恢复时刻 `enabled` 打开；未连接或当前网络不在名单里则保持原样。
+ * 窗口内先禁用「断开名单」中各 SSID 的自动连接并断开当前命中网络，再使用系统
+ * 已存凭据连接放行网络。WiFi 硬件始终开启，不删除任何网络配置。
  *
- * 刻意**不用 `forget-network`**：那会删掉系统里的网络配置，加密网络恢复时还得
- * 重新输密码，代价不可接受。
+ * IWifiManager.enableNetwork(netId, true) 会连带禁用其它已存网络，因此每次调用前
+ * 必须同步写入全量 netId 恢复日志，并在连接确认后立即用 disableOthers=false 收回
+ * 副作用；断开名单在窗口内保持禁用，出窗统一恢复。进程崩溃或手机重启后由下一拍
+ * 或冷启动对账继续恢复。
  *
- * 断开的实现走 `IWifiManager#disconnect` + `disableNetwork` 反射（Android 10 起
- * 应用侧 API 已失效，反射调服务端接口）——Shizuku UserService（shell 身份）与
- * root 的 app_process helper（[RootShellMain]）双通道同一套实现（[WifiServiceOps]）。
- * 就寝守则在两条通道都不可用时回落关 WiFi；弱信号**绝不回落**——用户要的是断开
- * 连接而不是关开关（2026-11-20 修正）。
+ * 放行目标按名单轮转，每分钟可重试一次；不再因一次失败整夜停手，也不再回落
+ * 关闭整片 WiFi。弱信号规则仍只断开当前连接，不影响 WiFi 开关。
  */
 class WifiCurfewRunner(private val context: Context) {
 
     companion object {
         private const val TAG = "CurfewRunner"
         private const val PREFS = "wifi_curfew"
-        /** 本程序关掉过 WiFi（只有它置位才会在出窗时打开，避免误开用户自己关的 WiFi） */
+        /** 旧版本关过 WiFi 的迁移标记；现行守则不会再置位 */
         private const val KEY_DISABLED = "disabled_wifi"
         /** 弱信号规则断开过连接；与 KEY_DISABLED 分开记，两条规则各自还原各自的 */
         private const val KEY_WEAK = "weak_disabled"
@@ -47,13 +36,14 @@ class WifiCurfewRunner(private val context: Context) {
         private const val KEY_BLOCKED_NET = "blocked_net_id"
         /** 弱信号断开时被标记为「不自动连接」的 netId 集合 */
         private const val KEY_WEAK_NET = "weak_net_id"
-        /** 切换动作（enableNetwork disableOthers=true）连带禁用的 netId 集合：
-         *  切换失败立即恢复；成功保留到出窗 restore 放回 */
+        /** enableNetwork(disableOthers=true) 连带禁用的 netId 恢复日志；
+         *  每次连接确认后立即恢复，崩溃残留由下一拍/冷启动继续恢复 */
         private const val KEY_SWITCH_DISABLED = "switch_disabled_ids"
-        /** 本窗口内已尝试且未连上的放行 SSID：不再重试。disableOthers 副作用 +
-         *  awaitSsid 等待意味着每拍重试都会禁掉再放回用户正连着的网络；
-         *  出窗或连上放行网络时清空（与桌面端 CONNECT_FAILED 同语义） */
+        /** 旧版永久失败记录：不再读取，出窗时清理以完成迁移 */
         private const val KEY_SWITCH_FAILED_TARGETS = "switch_failed_targets"
+        /** 最近一次连接请求与轮转下标；失败目标一分钟后重新进入候选 */
+        private const val KEY_LAST_SWITCH_AT = "last_switch_at"
+        private const val KEY_SWITCH_CURSOR = "switch_cursor"
         private const val KEY_WEAK_AT = "weak_disabled_at"
         /** 弱信号关掉后隔这么久复探一次：WiFi 关着读不到 RSSI，只能开回来再判 */
         private const val WEAK_PROBE_MS = 5 * 60 * 1000L
@@ -96,6 +86,8 @@ class WifiCurfewRunner(private val context: Context) {
                 return result("would-restore").put("channel", channel).put("currentSsid", currentSsid()).toString()
             }
             val restored = restore(channel)
+            // 恢复失败必须让 Rust 保留跨拍重试标记，不能被随后的弱信号结果覆盖。
+            if (JSONObject(restored).optString("action") == "restore-failed") return restored
             // 弱信号只在窗口外生效：窗口内守则已经决定了断连，不该被信号强度二次干预
             if (weakRssi < 0) {
                 checkWeakSignal(weakRssi, channel)?.let { return it }
@@ -103,133 +95,117 @@ class WifiCurfewRunner(private val context: Context) {
             return restored
         }
 
-        // 上一拍可能已把 WiFi 关掉（窗口内没有放行目标时走的关键断网）。WiFi 关闭时
-        // 系统不会自动连任何网络，此时直接 enableNetwork 必然落空，放行目标就永远切不过去。
-        // 窗口内有放行目标就先开回来，并且只还原"本程序关的"状态。
-        if (allowed.isNotEmpty() && prefs.getBoolean(KEY_DISABLED, false)) {
-            if (!dryRun) {
-                val trace = setWifiEnabled(true)
-                if (trace.ok) prefs.edit().putBoolean(KEY_DISABLED, false).apply()
-            }
+        // 旧版本可能把整片 WiFi 关掉；现在只断开连接，先迁移旧的硬件关闭状态。
+        if (prefs.getBoolean(KEY_DISABLED, false) && !dryRun) {
+            val trace = setWifiEnabled(true)
+            if (trace.ok) prefs.edit().putBoolean(KEY_DISABLED, false).commit()
+        }
+
+        val tried = mutableListOf<String>()
+        val savedRaw = shellExec("cmd wifi list-networks")
+        val saved = savedRaw?.let { parseNetworks(it) }.orEmpty()
+        val validNetIds = validNetIdsFromListing(savedRaw)
+        val canEnable = CurfewShell.ready(context)
+        val blockedIds = blockedNetIds(saved, excluded, allowed)
+        if (!dryRun && canEnable) {
+            // 上次 enableNetwork(..., true) 若在确认或恢复阶段崩溃，先按持久日志
+            // 收回连带禁用；名单内网络继续保持禁用，其余网络立即恢复自动连接。
+            recoverSwitchDisabled(blockedIds, keepBlocked = true, validNetIds)?.let { tried.add(it.detail) }
+            disableBlockedNetworks(saved, excluded, allowed)?.let { tried.add(it.detail) }
         }
 
         val current = currentSsid()
-        // 已连放行网络：不动（放行优先于断开名单）。窗口目标达成，切换失败
-        // 记录归零——之后网络掉线再进来，每个目标都还有完整的尝试机会
         if (current.isNotEmpty() && allowed.any { it.equals(current, ignoreCase = true) }) {
-            if (!dryRun) prefs.edit().remove(KEY_SWITCH_FAILED_TARGETS).apply()
+            if (!dryRun) prefs.edit().remove(KEY_LAST_SWITCH_AT).apply()
             val action = if (dryRun) "would-keep" else "keep"
-            return result(action).put("channel", channel).put("currentSsid", current).toString()
+            return result(action).put("channel", channel).put("currentSsid", current)
+                .put("tried", JSONArray(tried)).toString()
         }
 
-        // 1) 有放行列表 → 主动切过去：无论当前是否命中断开名单、是否连着 WiFi，
-        //    窗口内的目标状态就是放行网络；只连免密可用的那些
-        //    切换走 IWifiManager#enableNetwork(netId, true)：系统用已存凭据自己连，
-        //    不需要明文密码（connect-network 对 wpa2/wpa3/wep 强制要密码，真机实测缺参报
-        //    IllegalArgumentException: Argument expected after "wpa2"——那是旧实现切不动加密网络的根因）
-        val tried = mutableListOf<String>()
+        val blocked = isBlocked(excluded, allowed, current)
+        var disconnectTrace: ShellTrace? = null
+        if (blocked && !dryRun) {
+            val cut = CurfewShell.disconnectWifi(context)
+            disconnectTrace = ShellTrace(cut != null && cut.startsWith("ok"), "disconnect => " + brief(cut))
+            tried.add(disconnectTrace.detail)
+        }
+
         if (allowed.isNotEmpty()) {
-            val saved = shellExec("cmd wifi list-networks")?.let { parseNetworks(it) }.orEmpty()
-            // enableNetwork 反射现在双通道都有（Shizuku UserService / root 的 app_process
-            // helper）：任一可用就走系统已存凭据切换，加密网络不再需要明文密码
-            val canEnable = CurfewShell.ready(context)
-            val failedTargets = prefs.getStringSet(KEY_SWITCH_FAILED_TARGETS, emptySet()).orEmpty()
-            if (!dryRun && canEnable) {
-                // 残留守卫：上一拍切换失败后恢复没跑完（进程被杀/通道中断），先把被禁的
-                // 网络放回去再重新尝试——否则下面的全量快照覆盖会让那批 netId 无人恢复
-                recoverSwitchDisabled()?.let { tried.add(it) }
-                // 全量快照：disableOthers 禁的是「除本次 enable 的 netId 以外全部已存
-                // 网络」，含放行 SSID 的其它安全模式配置行——恢复集必须覆盖它们；
-                // 实际受理过连接的 netId 在尝试时逐个从快照移除。
-                // cmd wifi connect-network 路径没有这个副作用，不记。
-                // dryRun 必须零副作用，试运行不写 prefs
-                snapshotAllNetIds(saved)
+            val candidates = allowed.mapNotNull { target ->
+                saved.firstOrNull { it.ssid.equals(target, ignoreCase = true) }?.let { target to it }
             }
-            for (target in allowed) {
-                if (failedTargets.any { it.equals(target, ignoreCase = true) }) {
-                    tried.add("「" + target + "」本窗口内已尝试且未连上，不再重试")
-                    continue
+            if (candidates.isEmpty()) {
+                tried.add("放行名单里没有系统已保存的网络")
+            } else if (dryRun) {
+                return result("would-connect").put("channel", channel)
+                    .put("target", candidates.first().first).put("currentSsid", current)
+                    .put("tried", JSONArray(tried)).toString()
+            } else if (!canEnable) {
+                tried.add("自动切换需要 Shizuku 或 root 执行通道")
+            } else {
+                val now = System.currentTimeMillis()
+                val lastAttempt = prefs.getLong(KEY_LAST_SWITCH_AT, 0L)
+                if (!WifiCurfewPolicy.shouldAttempt(now, lastAttempt)) {
+                    return result("retry-wait").put("channel", channel).put("currentSsid", current)
+                        .put("tried", JSONArray(tried)).toString()
                 }
-                val entry = saved.firstOrNull { it.ssid.equals(target, ignoreCase = true) }
-                if (entry == null) {
-                    tried.add("「" + target + "」系统里没有保存过该网络，无法切换")
-                    continue
+                val cursor = prefs.getInt(KEY_SWITCH_CURSOR, 0)
+                val index = WifiCurfewPolicy.targetIndex(cursor, candidates.size)
+                val (target, entry) = candidates[index]
+                prefs.edit().putLong(KEY_LAST_SWITCH_AT, now)
+                    .putInt(KEY_SWITCH_CURSOR, cursor + 1).apply()
+
+                // WAL 必须先同步落盘；否则 disableOthers 的批量副作用在进程崩溃后
+                // 没有恢复依据。快照失败时不得调用系统连接接口。
+                if (!snapshotAllNetIds(saved)) {
+                    return result("failed").put("channel", channel)
+                        .put("trace", "切换快照落盘失败，未修改系统网络").toString()
                 }
-                if (dryRun) {
-                    return result("would-connect").put("channel", channel).put("target", target)
-                        .put("currentSsid", current).put("tried", JSONArray(tried)).toString()
-                }
-                // 按 networkId 走系统接口发起连接（用已存凭据、不要密码；副作用是
-                // 禁掉目标以外的全部已存网络——已在循环前快照，全部失败后统一放回）；
-                // 双通道都不可用时回落 cmd wifi 对 open/owe 的免密连接——加密网络没有
-                // 系统接口可用，如实回报原因而不是假装切过
                 var connected = false
-                if (canEnable && entry.netIds.isNotEmpty()) {
-                    for (id in entry.netIds) {
-                        val out = enableSavedNetwork(id)
-                        if (out == null) {
-                            tried.add("「" + target + "」通道没有返回结果")
-                            continue
-                        }
-                        if (out == "ok") {
-                            // 受理成功的 netId 是 enable 目标（本就处于启用状态），
-                            // 从恢复快照移除；未受理的没有产生禁用副作用，留在快照里
-                            if (!dryRun) removeSwitchDisabled(id)
-                            if (awaitSsid(target)) {
-                                connected = true
-                                break
-                            }
-                        }
-                        tried.add("「" + target + "」netId=" + id + " 未连上（" + out + "）")
+                for (id in entry.netIds) {
+                    val out = enableSavedNetwork(id)
+                    if (out == null) {
+                        tried.add("「$target」netId=$id 通道没有返回结果")
+                        continue
                     }
-                } else {
-                    val security = openSecurity(entry.security)
-                    if (security == null) {
-                        tried.add("「" + target + "」是加密网络，免密切换需要 Shizuku 或 root 执行通道")
-                    } else {
-                        val out = shellExec("cmd wifi connect-network \"" + target + "\" " + security)
-                        if (out != null && out.contains("exit=0") && awaitSsid(target)) {
-                            connected = true
-                        } else {
-                            tried.add("「" + target + "」连接命令未生效")
+                    if (out == "ok" && awaitSsid(target)) {
+                        // 只有确认目标已连接才能移出 WAL；同 SSID 的下一个 netId
+                        // 若继续 enableNetwork(true)，会再次禁用本次未确认的配置。
+                        if (!removeSwitchDisabled(id)) {
+                            tried.add("「$target」netId=$id 切换日志收缩失败，将按原快照恢复")
                         }
+                        connected = true
+                        break
                     }
+                    tried.add("「$target」netId=$id 未连上（$out）")
                 }
+                // 不论连接成功与否都立即收回 disableOthers 的副作用，不再把
+                // 全部网络禁用整个夜间。名单内网络仍由 KEY_BLOCKED_NET 保持禁用。
+                recoverSwitchDisabled(blockedIds, keepBlocked = true, validNetIds)?.let { tried.add(it.detail) }
                 if (connected) {
                     return result("connect").put("channel", channel).put("target", target)
-                        .put("currentSsid", current).toString()
+                        .put("currentSsid", current).put("tried", JSONArray(tried)).toString()
                 }
-                // 该目标全部 netId 都没连上：本窗口内不再重试（连上放行网络或
-                // 出窗时清空），下一拍直接跳过它
-                if (!dryRun) addSwitchFailedTarget(target)
+                tried.add("「$target」将在下一分钟重试")
             }
-            // 放行目标全部没连上：把被 disableOthers 禁掉的网络立刻放回去，系统按
-            // autojoin 连回原网络（通常是用户正连着的热点），之后才轮到断开名单判定。
-            // 切换成功不经过这里——记录保留到出窗 restore 统一恢复
-            if (!dryRun && canEnable) recoverSwitchDisabled()?.let { tried.add(it) }
         }
-        // 2) 放行目标都连不上：只有当前网络命中断开名单才关 WiFi；
-        //    未连接或连着不在名单里的网络保持原样（tried 带回切换失败的原因）
-        if (!isBlocked(excluded, allowed, current)) {
+
+        if (!blocked) {
             val action = if (dryRun) "would-keep" else "keep"
             return result(action).put("channel", channel).put("currentSsid", current)
                 .put("tried", JSONArray(tried)).toString()
         }
         if (dryRun) {
-            return result("would-wifi-off").put("channel", channel).put("currentSsid", current)
+            return result("would-disconnect").put("channel", channel).put("currentSsid", current)
                 .put("tried", JSONArray(tried)).toString()
         }
-
-        // 3) 兜底：断开这条连接让流量接管（只记「本程序断的」，出窗才恢复）。
-        //    先试「标记不自动连接 + 断开」，失败才回落到关 WiFi——用户明确要求的是
-        //    「断开连接」而不是「关闭 WiFi」
-        val trace = blockWifi(KEY_BLOCKED_NET, fallbackOff = true)
-        if (trace.ok) {
-            prefs.edit().putBoolean(KEY_DISABLED, true).apply()
-            return result("wifi-off").put("channel", channel).put("currentSsid", current)
-                .put("tried", JSONArray(tried)).put("trace", trace.detail).toString()
+        if (disconnectTrace?.ok == true) {
+            return result("disconnect").put("channel", channel).put("currentSsid", current)
+                .put("tried", JSONArray(tried)).toString()
         }
-        return result("failed").put("channel", channel).put("trace", trace.detail).toString()
+        return result("failed").put("channel", channel).put("currentSsid", current)
+            .put("tried", JSONArray(tried))
+            .put("trace", disconnectTrace?.detail ?: "当前网络未命中断开名单").toString()
     }
 
     /**
@@ -238,27 +214,32 @@ class WifiCurfewRunner(private val context: Context) {
      */
     private fun restore(channel: String): String {
         val hadDisabled = prefs.getBoolean(KEY_DISABLED, false)
-        val parts = StringBuilder()
-        val reEnabled = unblockWifi(KEY_BLOCKED_NET)
-        if (reEnabled != null) parts.append(reEnabled.detail)
-        // 出窗还欠一笔：窗口内切换成功时被 disableOthers 连带禁掉的网络，此刻放回，
-        // 否则用户白天连任何非放行网络都会发现「配置还在却怎么都连不上」
-        recoverSwitchDisabled()?.let { parts.append(" | ").append(it) }
-        // 出窗同时清空切换失败记录：下一晚每个放行目标重新拥有完整尝试机会
-        prefs.edit().remove(KEY_SWITCH_FAILED_TARGETS).apply()
+        val validNetIds = currentValidNetIds()
+        val parts = mutableListOf<String>()
+        var allOk = true
+        unblockWifi(KEY_BLOCKED_NET, validNetIds)?.let {
+            parts.add(it.detail)
+            if (!it.ok) allOk = false
+        }
+        recoverSwitchDisabled(validNetIds = validNetIds)?.let {
+            parts.add(it.detail)
+            if (!it.ok) allOk = false
+        }
+        prefs.edit().remove(KEY_SWITCH_FAILED_TARGETS).remove(KEY_LAST_SWITCH_AT).apply()
         if (hadDisabled) {
-            if (parts.isNotEmpty()) parts.append(" | ")
             val trace = setWifiEnabled(true)
-            parts.append(trace.detail)
-            if (!trace.ok) {
-                return result("restore-failed").put("channel", channel).put("trace", parts.toString()).toString()
-            }
+            parts.add(trace.detail)
+            if (!trace.ok || !prefs.edit().remove(KEY_DISABLED).commit()) allOk = false
+        }
+        if (!allOk) {
+            return result("restore-failed").put("channel", channel)
+                .put("trace", parts.joinToString(" | ")).toString()
         }
         if (!hadDisabled && parts.isEmpty()) {
             return result("idle").put("channel", channel).toString()
         }
-        prefs.edit().putBoolean(KEY_DISABLED, false).apply()
-        return result("wifi-on").put("channel", channel).put("trace", parts.toString()).toString()
+        return result("wifi-on").put("channel", channel)
+            .put("trace", parts.joinToString(" | ")).toString()
     }
 
     /**
@@ -272,7 +253,7 @@ class WifiCurfewRunner(private val context: Context) {
         if (prefs.getBoolean(KEY_WEAK, false)) {
             val elapsed = System.currentTimeMillis() - prefs.getLong(KEY_WEAK_AT, 0L)
             if (elapsed < WEAK_PROBE_MS) return null
-            val reEnabled = unblockWifi(KEY_WEAK_NET)
+            val reEnabled = unblockWifi(KEY_WEAK_NET, currentValidNetIds())
             // 现行路径断开不关 WiFi，正常复探时 WiFi 本就开着；只有旧版本残留
             // （KEY_WEAK 置位且 WiFi 真被旧实现关掉）才需要把硬件开回来
             val wifiOn = (context.getSystemService(Context.WIFI_SERVICE) as? WifiManager)?.isWifiEnabled
@@ -285,7 +266,7 @@ class WifiCurfewRunner(private val context: Context) {
         if (rssi >= threshold) {
             // 信号已达标：把上一轮禁用的网络放回去。用户可能靠切到别的强信号网络
             // 才恢复的，此时若只在这里 return，被禁用的那条配置就永远回不来
-            val reEnabled = unblockWifi(KEY_WEAK_NET)
+            val reEnabled = unblockWifi(KEY_WEAK_NET, currentValidNetIds())
             return if (reEnabled != null) {
                 result("weak-probe").put("channel", channel).put("trace", reEnabled.detail).toString()
             } else {
@@ -301,8 +282,8 @@ class WifiCurfewRunner(private val context: Context) {
                 .put("trace", "no_cellular_internet")
                 .toString()
         }
-        // 不回落关 WiFi（fallbackOff=false）：断不开就保持现状，绝不动 WiFi 开关
-        val trace = blockWifi(KEY_WEAK_NET, fallbackOff = false)
+        // 断不开就保持现状，绝不动 WiFi 开关
+        val trace = blockWifi(KEY_WEAK_NET)
         if (!trace.ok) {
             return result("weak-no-disconnect").put("channel", channel).put("rssi", rssi).put("trace", trace.detail).toString()
         }
@@ -406,11 +387,8 @@ class WifiCurfewRunner(private val context: Context) {
      * autojoin 连回同一 SSID，等于没断开。恢复时 enableNetwork 就能重新连上，
      * 用户不需要重输密码。
      *
-     * [fallbackOff]：disconnect 不可用时是否回落关 WiFi。就寝守则保持 true（窗口内
-     * 的目标就是断网）；弱信号传 false——用户要的是「离开这条弱网络」而不是
-     * 「关闭 WiFi」，断不开就保持不动并如实回报。
      */
-    private fun blockWifi(netIdKey: String, fallbackOff: Boolean): ShellTrace {
+    private fun blockWifi(netIdKey: String): ShellTrace {
         // Android 15+ 同一 SSID 按安全模式拆多条配置（wpa2/wpa3 各一行），只禁当前
         // 连接的 netId 会被其余行 autojoin 秒连回——把该 SSID 的全部 netId 都禁掉
         val netIds = currentSsidNetIds()
@@ -431,15 +409,9 @@ class WifiCurfewRunner(private val context: Context) {
         val cut = CurfewShell.disconnectWifi(context)
         parts.append(" | disconnect => ").append(brief(cut))
         if (cut != null && cut.startsWith("ok")) return ShellTrace(true, parts.toString())
-        // 弱信号（fallbackOff=false）：断不开就保持 WiFi 不动——用户要的是「离开这条
-        // 弱网络」而非「关闭 WiFi」，无 Shizuku 通道时 cmd wifi 也没有 disconnect 等价
-        // 子命令（AOSP WifiShellCommand 无此命令，root 也给不出），关开关只会违背本意；
-        // 就寝守则保留关开关兜底：窗口内目标就是断网走流量。
-        if (!fallbackOff) return ShellTrace(false, parts.toString())
-        parts.append(" | 回落关 WiFi: ")
-        val off = setWifiEnabled(false)
-        parts.append(off.detail)
-        return ShellTrace(off.ok, parts.toString())
+        // 无 Shizuku/root 时如实失败；cmd wifi 没有 disconnect 等价子命令，
+        // 关闭整片 WiFi 会违背「只断开当前连接」的语义。
+        return ShellTrace(false, parts.toString())
     }
 
     /**
@@ -448,7 +420,7 @@ class WifiCurfewRunner(private val context: Context) {
      * 解禁必须用 disableOthers=false——enableNetwork(id, true) 在恢复这一个的同时会把
      * 其它全部已存网络又禁掉（恢复一个禁一片），出窗后热点照样连不上
      */
-    private fun unblockWifi(netIdKey: String): ShellTrace? {
+    private fun unblockWifi(netIdKey: String, validNetIds: Set<Int>? = null): ShellTrace? {
         var rawIds = prefs.getStringSet(netIdKey, emptySet()).orEmpty()
         // 兼容旧版单值（putInt 写入）：StringSet 为空但旧 int key 有值时迁移成集合
         if (rawIds.isEmpty()) {
@@ -456,60 +428,138 @@ class WifiCurfewRunner(private val context: Context) {
             if (legacy > 0) rawIds = setOf(legacy.toString())
         }
         if (rawIds.isEmpty()) return null
+        val staleIds = WifiCurfewPolicy.staleNetIds(rawIds, validNetIds)
+        val invalidIds = WifiCurfewPolicy.invalidNetIds(rawIds)
+        val remaining = rawIds.toMutableSet()
         val parts = mutableListOf<String>()
         var allOk = true
         for (raw in rawIds) {
-            val id = raw.toIntOrNull() ?: continue
+            if (raw in invalidIds) {
+                remaining.remove(raw)
+                if (!persistNetIdJournal(netIdKey, remaining)) allOk = false
+                parts.add("dropInvalid($raw)")
+                continue
+            }
+            if (raw in staleIds) {
+                remaining.remove(raw)
+                if (!persistNetIdJournal(netIdKey, remaining)) allOk = false
+                parts.add("forgetDeleted($raw)=>ok")
+                continue
+            }
+            val id = raw.toInt()
             val enabled = CurfewShell.enableSavedNetwork(context, id, false)
             parts.add("enableSavedNetwork(" + id + ", false) => " + brief(enabled))
-            if (enabled == null || !enabled.startsWith("ok")) allOk = false
+            if (enabled == null || !enabled.startsWith("ok")) {
+                allOk = false
+                continue
+            }
+            remaining.remove(raw)
+            if (!persistNetIdJournal(netIdKey, remaining)) allOk = false
         }
-        if (allOk) prefs.edit().remove(netIdKey).apply()
         return ShellTrace(allOk, parts.joinToString(" | "))
     }
 
-    /**
-     * 切换前全量快照：把系统已保存的全部 netIds 记入 prefs。disableOthers 禁的是
-     * 「除本次 enable 的 netId 以外全部」，含放行 SSID 的其它安全模式配置行——
-     * 恢复集必须全量覆盖；实际受理过连接的 netId 由 [removeSwitchDisabled] 逐个移除。
-     */
-    private fun snapshotAllNetIds(saved: List<SavedNetwork>) {
-        val ids = saved.flatMap { it.netIds }.map(Int::toString).toSet()
-        prefs.edit().putStringSet(KEY_SWITCH_DISABLED, ids).apply()
+    /** 当前配置与既有恢复记录共同决定哪些 netId 在窗口内必须保持禁用。 */
+    private fun blockedNetIds(saved: List<SavedNetwork>, excluded: List<String>, allowed: List<String>): Set<Int> {
+        val configured = saved.filter { isBlocked(excluded, allowed, it.ssid) }
+            .flatMap { it.netIds }.toSet()
+        val recorded = prefs.getStringSet(KEY_BLOCKED_NET, emptySet()).orEmpty()
+            .mapNotNull { it.toIntOrNull() }
+        return configured + recorded
     }
 
-    /** 本次 enable 的目标 netId（受理成功）：它本来就启用着，无需恢复，移出快照 */
-    private fun removeSwitchDisabled(netId: Int) {
-        val ids = prefs.getStringSet(KEY_SWITCH_DISABLED, emptySet()).orEmpty()
-        if (netId.toString() !in ids) return
-        prefs.edit().putStringSet(KEY_SWITCH_DISABLED, ids - netId.toString()).apply()
-    }
-
-    /** 记一个本窗口内尝试失败的放行 SSID（去重；出窗或连上放行网络时清空） */
-    private fun addSwitchFailedTarget(ssid: String) {
-        val current = prefs.getStringSet(KEY_SWITCH_FAILED_TARGETS, emptySet()).orEmpty()
-        prefs.edit().putStringSet(KEY_SWITCH_FAILED_TARGETS, current + ssid).apply()
-    }
-
-    /**
-     * 放回被切换动作禁用的网络：逐个 enableNetwork(id, false)（只解禁、不再禁别人）。
-     * 没有记录返回 null；有记录返回恢复 trace。单条失败时该 id 留在记录里，
-     * 下一拍切换入口的残留守卫或出窗 restore 会重试——宁可重复解禁，不可漏掉一个。
-     */
-    private fun recoverSwitchDisabled(): String? {
-        val ids = prefs.getStringSet(KEY_SWITCH_DISABLED, emptySet()).orEmpty()
+    /** 先同步记录，再禁用名单内全部 SSID 的自动连接；出窗由 unblockWifi 统一恢复。 */
+    private fun disableBlockedNetworks(
+        saved: List<SavedNetwork>,
+        excluded: List<String>,
+        allowed: List<String>,
+    ): ShellTrace? {
+        val ids = saved.filter { isBlocked(excluded, allowed, it.ssid) }
+            .flatMap { it.netIds }.toSet()
         if (ids.isEmpty()) return null
+        val recorded = prefs.getStringSet(KEY_BLOCKED_NET, emptySet()).orEmpty()
+        val journal = recorded + ids.map(Int::toString).toSet()
+        if (!prefs.edit().putStringSet(KEY_BLOCKED_NET, journal).commit()) {
+            return ShellTrace(false, "禁用网络恢复快照落盘失败，未修改系统网络")
+        }
         val parts = mutableListOf<String>()
         var allOk = true
-        // 集合由 snapshotAllNetIds 以 Int::toString 写入，格式自持，直接解析
-        for (raw in ids) {
-            val id = raw.toInt()
-            val out = CurfewShell.enableSavedNetwork(context, id, false)
-            parts.add("reenable($id)=>" + brief(out))
+        for (id in ids) {
+            val out = CurfewShell.disableSavedNetwork(context, id)
+            parts.add("disableNetwork($id)=>" + brief(out))
             if (out == null || !out.startsWith("ok")) allOk = false
         }
-        if (allOk) prefs.edit().remove(KEY_SWITCH_DISABLED).apply()
-        return "switchRecover: " + parts.joinToString(" | ").take(160)
+        return ShellTrace(allOk, parts.joinToString(" | "))
+    }
+
+    /** disableOthers 前保存全量 netId 的并集；同步保存失败则禁止系统切换。 */
+    private fun snapshotAllNetIds(saved: List<SavedNetwork>): Boolean {
+        val existing = prefs.getStringSet(KEY_SWITCH_DISABLED, emptySet()).orEmpty()
+        val ids = existing + saved.flatMap { it.netIds }.map(Int::toString).toSet()
+        return prefs.edit().putStringSet(KEY_SWITCH_DISABLED, ids).commit()
+    }
+
+    private fun removeSwitchDisabled(netId: Int): Boolean {
+        val ids = prefs.getStringSet(KEY_SWITCH_DISABLED, emptySet()).orEmpty()
+        if (netId.toString() !in ids) return true
+        return persistNetIdJournal(KEY_SWITCH_DISABLED, ids - netId.toString())
+    }
+
+    private fun persistNetIdJournal(key: String, ids: Set<String>): Boolean {
+        val editor = prefs.edit()
+        if (ids.isEmpty()) editor.remove(key) else editor.putStringSet(key, ids)
+        return editor.commit()
+    }
+
+    private fun currentValidNetIds(): Set<Int>? = validNetIdsFromListing(shellExec("cmd wifi list-networks"))
+
+    private fun validNetIdsFromListing(raw: String?): Set<Int>? {
+        if (raw == null || !WifiCurfewPolicy.successfulNetworkListing(raw)) return null
+        return parseNetworks(raw).flatMap { entry -> entry.netIds }.toSet()
+    }
+
+    /**
+     * 收回 enableNetwork(disableOthers=true) 的连带禁用。窗口内跳过断开名单，
+     * 出窗时不再跳过；每条成功立即收缩磁盘记录，崩溃后重复解禁也幂等。
+     */
+    private fun recoverSwitchDisabled(
+        blockedIds: Set<Int> = emptySet(),
+        keepBlocked: Boolean = false,
+        validNetIds: Set<Int>? = null,
+    ): ShellTrace? {
+        val ids = prefs.getStringSet(KEY_SWITCH_DISABLED, emptySet()).orEmpty()
+        if (ids.isEmpty()) return null
+        val staleIds = WifiCurfewPolicy.staleNetIds(ids, validNetIds)
+        val invalidIds = WifiCurfewPolicy.invalidNetIds(ids)
+        val remaining = ids.toMutableSet()
+        val parts = mutableListOf<String>()
+        var allOk = true
+        for (raw in ids) {
+            if (raw in invalidIds) {
+                remaining.remove(raw)
+                if (!persistNetIdJournal(KEY_SWITCH_DISABLED, remaining)) allOk = false
+                parts.add("dropInvalid($raw)")
+                continue
+            }
+            if (raw in staleIds) {
+                remaining.remove(raw)
+                if (!persistNetIdJournal(KEY_SWITCH_DISABLED, remaining)) allOk = false
+                parts.add("forgetDeleted($raw)=>ok")
+                continue
+            }
+            val id = raw.toInt()
+            if (keepBlocked && id in blockedIds) continue
+            val out = CurfewShell.enableSavedNetwork(context, id, false)
+            parts.add("reenable($id)=>" + brief(out))
+            if (out == null || !out.startsWith("ok")) {
+                allOk = false
+                continue
+            }
+            remaining.remove(raw)
+            if (!persistNetIdJournal(KEY_SWITCH_DISABLED, remaining)) allOk = false
+        }
+        if (parts.isEmpty()) return null
+        return ShellTrace(allOk, "switchRecover: " + parts.joinToString(" | ").take(240))
     }
 
     /** 命令结果压成一行：去掉退出码行首换行，超长截断 */

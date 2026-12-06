@@ -73,9 +73,11 @@ object CurfewShell {
             return try {
                 remote.enableSavedNetwork(netId, disableOthers)
             } catch (e: Throwable) {
-                Log.w(TAG, "enableSavedNetwork(" + netId + ", " + disableOthers + ") 调用失败", e)
+                Log.w(TAG, "enableSavedNetwork(" + netId + ", " + disableOthers + ") 调用失败，回落 root", e)
                 dropChannel()
-                null
+                return rootWifiAction(
+                    context, "enable", netId.toString(), if (disableOthers) "1" else "0"
+                )
             }
         }
         return rootWifiAction(
@@ -113,9 +115,9 @@ object CurfewShell {
             return try {
                 remote.disconnectWifi()
             } catch (e: Throwable) {
-                Log.w(TAG, "disconnectWifi 调用失败", e)
+                Log.w(TAG, "disconnectWifi 调用失败，回落 root", e)
                 dropChannel()
-                null
+                return rootWifiAction(context, "disconnect")
             }
         }
         // cmd wifi 没有 disconnect 子命令，root 下走 app_process 反射 helper
@@ -129,9 +131,9 @@ object CurfewShell {
             return try {
                 remote.disableSavedNetwork(netId)
             } catch (e: Throwable) {
-                Log.w(TAG, "disableSavedNetwork(" + netId + ") 调用失败", e)
+                Log.w(TAG, "disableSavedNetwork(" + netId + ") 调用失败，回落 root", e)
                 dropChannel()
-                null
+                return rootWifiAction(context, "disable", netId.toString())
             }
         }
         return rootWifiAction(context, "disable", netId.toString())

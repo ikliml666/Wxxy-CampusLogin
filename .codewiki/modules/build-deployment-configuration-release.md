@@ -36,6 +36,7 @@ source_files:
   - tauri-app/src-tauri/src/config/wifi_curfew.rs
   - tauri-app/src-tauri/src/version.rs
   - tauri-app/src-tauri/src/config/check_window.rs
+  - tauri-app/src-tauri/src/app/entry.rs
 tags: []
 generated_by: fsoft-native
 fsoft_page: build_deployment_configuration/build_deployment_configuration_release.md
@@ -55,7 +56,9 @@ fsoft_page: build_deployment_configuration/build_deployment_configuration_releas
 > [build_deployment_configuration_desktop_build.md](build-deployment-configuration-desktop-build.md)、
 > [build_deployment_configuration_android_build.md](build-deployment-configuration-android-build.md) 与
 > [build_deployment_configuration_android_plugins.md](build-deployment-configuration-android-plugins.md)
-> 负责；本页不重复展开，只描述与「发布版本」直接相关的部分。
+> 负责；cargo 编译包装脚本（`scripts/cargo-pcore.ps1`，混合架构 CPU 上绑定 P 核）见
+> [build_deployment_configuration_cargo_tooling.md](build-deployment-configuration-cargo-tooling.md)；
+> 本页不重复展开，只描述与「发布版本」直接相关的部分。
 
 ---
 
@@ -309,6 +312,7 @@ flowchart LR
 - 桌面前端构建细节（Vite 分块、TS 配置、mock 入口）：[build_deployment_configuration_desktop_build.md](build-deployment-configuration-desktop-build.md)
 - 安卓前端与 Gradle 构建细节：[build_deployment_configuration_android_build.md](build-deployment-configuration-android-build.md)
 - 安卓三个本地插件的构建配置：[build_deployment_configuration_android_plugins.md](build-deployment-configuration-android-plugins.md)
+- cargo 编译包装脚本（P 核绑定、`CARGO_BUILD_JOBS`）：[build_deployment_configuration_cargo_tooling.md](build-deployment-configuration-cargo-tooling.md)
 - 无头核心二进制的运行时入口：[desktop_backend_commands.md](desktop-backend-commands.md)（`campus-login-core.rs::main`）
 - 应用内更新与版本比对逻辑（桌面）：[desktop_backend_update.md](desktop-backend-update.md)
 - 安卓端 `VersionFile` / `check_update`：[android_backend_tauri.md](android-backend-tauri.md)

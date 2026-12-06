@@ -95,9 +95,11 @@ pub struct Config {
     pub wifi_curfew_allowed: Vec<String>,
     /// 弱信号断开阈值(dBm,0 = 关闭):连着的 WiFi 信号低于它时关掉 WiFi 走流量,
     /// 之后每分钟开一次 WiFi 复探,信号恢复即保持开启。安卓端执行,桌面端不消费
+    #[serde(rename = "wifiCurfewWeakRssi", alias = "wifi_curfew_weak_rssi", default)]
     pub wifi_curfew_weak_rssi: i32,
     /// 执行通道:"auto"(Shizuku 优先,回落 root)/"adb"(只走 Shizuku)/"root"(只走 su)。
     /// 用户显式选定时不再自动回落,便于在两条通道都可用时指定其中一条
+    #[serde(rename = "wifiCurfewChannel", alias = "wifi_curfew_channel", default = "default_wifi_curfew_channel")]
     pub wifi_curfew_channel: String,
     /// 就寝守则亲手改过连接模式的 WiFi 快照：`[{ssid, mode}]` JSON（mode 为
     /// "auto"/"manual"）。非空 = 存在待还原的 profile 改动；恢复时逐条还原并清空。
@@ -325,6 +327,7 @@ pub fn default_fixed_gateway() -> String {
 pub fn default_log_retention_days() -> u32 { 7 }
 
 fn default_log_level() -> String { "warning".to_string() }
+fn default_wifi_curfew_channel() -> String { "auto".to_string() }
 
 fn default_max_disconnect_reconnect() -> u32 { 3 }
 
@@ -593,5 +596,57 @@ mod tests {
         assert_eq!(json["displayName"], "我的账号");
         assert_eq!(json["adapter1Account"], "acc-1");
         assert_eq!(json["adapter2Account"], "acc_2");
+    }
+
+    /// 回归：wifi_curfew_weak_rssi / wifi_curfew_channel 必须与双端 TS camelCase 契约一致。
+    /// 此前两字段无 rename，serde 输出 snake_case，前端读 wifiCurfewWeakRssi 恒为 undefined。
+    /// 契约 fixture 锁定完整默认形状；仅检查几个字段会让漏字段的假快照通过。
+    #[test]
+    fn fixture_desktop_default_json_matches_rust_default() {
+        let raw = include_str!("../../../../contracts/fixtures/desktop-default.json");
+        let expected: serde_json::Value = serde_json::from_str(raw).expect("fixture 必须是合法 JSON");
+        let actual = serde_json::to_value(Config::default()).unwrap();
+        assert_eq!(actual, expected, "Rust 默认配置与契约 fixture 全字段漂移");
+
+        let cfg: Config = serde_json::from_value(expected.clone()).expect("默认 fixture 必须能反序列化");
+        assert_eq!(serde_json::to_value(cfg).unwrap(), expected, "默认配置 round-trip 必须逐字段保持");
+    }
+
+    /// 契约 fixture：legacy snake_case 键必须能被 alias 读取（旧配置兼容）。
+    #[test]
+    fn fixture_desktop_legacy_wifi_curfew_readable() {
+        let raw = include_str!("../../../../contracts/fixtures/desktop-legacy-wifi-curfew.json");
+        let cfg: Config = serde_json::from_str(raw).expect("legacy fixture 必须可反序列化");
+        assert_eq!(cfg.wifi_curfew_weak_rssi, -70);
+        assert_eq!(cfg.wifi_curfew_channel, "adb");
+    }
+
+    #[test]
+    fn serde_wifi_curfew_channel_fields_json_names_and_legacy_alias() {
+        let json = serde_json::to_value(Config::default()).unwrap();
+        assert_eq!(json["wifiCurfewWeakRssi"], 0, "新 JSON 名必须是 camelCase");
+        assert_eq!(json["wifiCurfewChannel"], "auto", "新 JSON 名必须是 camelCase");
+        assert!(json.get("wifi_curfew_weak_rssi").is_none(), "新序列化不得再输出 snake_case");
+        assert!(json.get("wifi_curfew_channel").is_none(), "新序列化不得再输出 snake_case");
+
+        // 旧配置里 snake_case 键仍须能读取（alias 兼容）
+        let mut legacy = serde_json::to_value(Config::default()).unwrap();
+        let obj = legacy.as_object_mut().unwrap();
+        obj.remove("wifiCurfewWeakRssi");
+        obj.remove("wifiCurfewChannel");
+        obj.insert("wifi_curfew_weak_rssi".to_string(), serde_json::json!(-70));
+        obj.insert("wifi_curfew_channel".to_string(), serde_json::json!("adb"));
+        let config: Config = serde_json::from_value(legacy).unwrap();
+        assert_eq!(config.wifi_curfew_weak_rssi, -70, "旧 snake_case 键必须可读");
+        assert_eq!(config.wifi_curfew_channel, "adb", "旧 snake_case 键必须可读");
+
+        // camelCase 新键 + roundtrip
+        let custom = Config { wifi_curfew_weak_rssi: -80, wifi_curfew_channel: "root".to_string(), ..Default::default() };
+        let json = serde_json::to_value(&custom).unwrap();
+        assert_eq!(json["wifiCurfewWeakRssi"], -80);
+        assert_eq!(json["wifiCurfewChannel"], "root");
+        let back: Config = serde_json::from_value(json).unwrap();
+        assert_eq!(back.wifi_curfew_weak_rssi, -80);
+        assert_eq!(back.wifi_curfew_channel, "root");
     }
 }

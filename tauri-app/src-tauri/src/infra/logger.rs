@@ -784,7 +784,7 @@ pub fn get_log_dir(app_handle: &tauri::AppHandle) -> PathBuf {
         .join("logs")
 }
 
-#[cfg(not(target_os = "android"))]
+#[cfg(all(not(target_os = "android"), desktop, feature = "desktop-app"))]
 pub fn get_log_dir(app_handle: &tauri::AppHandle) -> PathBuf {
     use tauri::Manager;
     let install_dir = std::env::current_exe()
@@ -800,6 +800,7 @@ pub fn get_log_dir(app_handle: &tauri::AppHandle) -> PathBuf {
 /// 从文件尾部按块倒读，只解析所需尾部 N 行（BE-C-01）。窗口按 2 倍增长向后扩展
 /// （从 8KB 起），直到尾部字节行数满足要求或覆盖整个文件；跨块行边界由连续字节流
 /// 自然拼接还原，仅窗口起点可能截断首行（该行在取尾部 N 行时被丢弃）。
+#[cfg_attr(not(feature = "desktop-app"), allow(dead_code))]
 fn read_tail_lines(log_path: &Path, lines: usize) -> Result<Vec<String>, String> {
     if lines == 0 || !log_path.exists() {
         return Ok(Vec::new());
@@ -841,6 +842,7 @@ fn line_timestamp(line: &str) -> &str {
 
 /// 读取当天所有进程日志（桌面 app-<日期>.log、安卓 app-ui-/app-core-），
 /// 各取尾部 N 行后按时间戳合并排序，返回最近 N 行
+#[cfg(feature = "desktop-app")]
 pub fn read_recent_logs(app_handle: &tauri::AppHandle, lines: usize) -> Result<String, String> {
     let log_dir = get_log_dir(app_handle);
     let today = Local::now().format("%Y-%m-%d").to_string();
@@ -914,6 +916,7 @@ pub fn is_app_log_file(name: &str) -> bool {
     name.starts_with("app-") && (name.ends_with(".log") || name.ends_with(".log.gz"))
 }
 
+#[cfg(feature = "desktop-app")]
 pub fn clear_logs(app_handle: &tauri::AppHandle) -> Result<(), String> {
     let lock = CLEAR_LOGS_MUTEX.lock();
 

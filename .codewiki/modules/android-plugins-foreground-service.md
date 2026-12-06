@@ -13,6 +13,7 @@ source_files:
   - android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/CurfewShell.kt
   - android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/RootShellMain.kt
   - android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiServiceOps.kt
+  - android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewPolicy.kt
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_plugins_foreground_service.md
@@ -46,6 +47,7 @@ flowchart LR
 
     subgraph PRIV["特权进程 (Shizuku UserService / su)"]
         SHELL["RemoteShellService"]
+        ROOT["RootShellMain<br/>(app_process, root 回落)"]
     end
 
     WEB --> TAURI --> PLUGIN --> CLIENT
@@ -55,6 +57,7 @@ flowchart LR
     SERVICE -->|"sendBroadcast(CORE_EVENT)"| CLIENT
     CLIENT --> EVENTS --> BRIDGE --> WEB
     SERVICE -->|"Shizuku bindUserService"| SHELL
+    SERVICE -->|"su -c 回落"| ROOT
     MONITOR -->|"守则单拍"| SHELL
 ```
 
@@ -118,9 +121,12 @@ flowchart LR
 | `CoreService` | 主进程 | 前台服务本体：常驻通知、`Messenger` 命令分发、WiFi 回调、守则事件去重与单线程调度、`WifiLock`/`WakeLock`、Rust 平台方法集合、AES-GCM 加解密 |
 | `BootReceiver` | 主进程 | `BOOT_COMPLETED` 拉起 `CoreService`（默认组件 `disabled`） |
 | `CurfewChannel` | 主进程 | Shizuku/root 通道判定：四态 `ready`/`missing`/`inactive`/`denied`、`rootAvailable()` |
-| `CurfewShell` | 主进程 | 守则与 SSID 读取共用的 shell 通道：优先 Shizuku `UserService`，其次 root（`su -c`），只保留一个常驻连接；并转发 `enableSavedNetwork` / `disableSavedNetwork` / `disconnectWifi` 三条 `IWifiManager` 动作（只走 Shizuku 通道，无通道返回 `null`）；另对 `network-bind` 暴露 `execWithCode(command)` 返回 `Pair<退出码, 原始输出>`（空输出同样算成功，供跨插件写 `Settings.Global`） |
-| `WifiCurfewRunner` | 主进程 | 就寝守则单拍：窗口判定、放行/断开名单、弱信号（RSSI 走 API + shell 双通道，断连前先校验蜂窝回退 `hasCellularFallback`，信号达标时还原被禁用的网络配置）、`blockWifi`/`unblockWifi`（断开连接优先、关 WiFi 兜底；断连经 `currentSsidNetIds()` 禁用当前 SSID 的全部 netId）与还原、`cmd wifi` 动作、shell 通道复用 |
+| `CurfewShell` | 主进程 | 守则与 SSID 读取共用的 shell 通道：优先 Shizuku `UserService`，其次 root（`su -c`），只保留一个常驻连接；并转发 `enableSavedNetwork` / `disableSavedNetwork` / `disconnectWifi` 三条 `IWifiManager` 动作（优先 Shizuku UserService，binder 失效或调用抛异常时回落 root 的 `app_process` helper `RootShellMain`，两条通道都不可用才返回 `null`）；另对 `network-bind` 暴露 `execWithCode(command)` 返回 `Pair<退出码, 原始输出>`（空输出同样算成功，供跨插件写 `Settings.Global`） |
+| `WifiCurfewRunner` | 主进程 | WiFi 连接管控单拍：窗口判定、放行/断开名单、弱信号（RSSI 走 API + shell 双通道，断连前先校验蜂窝回退 `hasCellularFallback`，信号达标时还原被禁用的网络配置）、`disableBlockedNetworks`（先同步落盘恢复日志再批量禁自动连接）、放行目标轮转切换（60 s 重试节流 + `retry-wait`）、`disconnectWifi` 断连（WiFi 硬件始终开启）、`blockWifi`/`unblockWifi`（弱信号用；断连经 `currentSsidNetIds()` 禁用当前 SSID 的全部 netId）与还原、netId 恢复日志的逐条收缩与失效清理（`persistNetIdJournal` / `currentValidNetIds` / `validNetIdsFromListing`）、`restore-failed` 短路、`cmd wifi` 动作、shell 通道复用 |
+| `WifiCurfewPolicy` | 主进程 | 守则的纯策略函数（无副作用）：`shouldAttempt(now, lastAttempt)` 按 `RETRY_INTERVAL_MS = 60 s` 判定是否允许下一次切换尝试、`targetIndex(cursor, count)` 按轮转下标选放行目标（候选非空由调用方保证）、`successfulNetworkListing(raw)` 判定 `cmd wifi list-networks` 输出是否可信、`staleNetIds(recorded, validNetIds)` 算出恢复日志里已被删除的 netId |
 | `RemoteShellService` | Shizuku 特权进程 | `IRemoteShell.Stub` 实现：`exec()` 跑 shell、`enableSavedNetwork()` / `disableSavedNetwork()` / `disconnectWifi()` 直调 `IWifiManager` |
+| `RootShellMain` | root 一次性进程 | `app_process` 入口：解析 `enable <netId> <0\|1>` / `disable <netId>` / `disconnect` 参数并调用 `WifiServiceOps`，是 Shizuku 不可用时的 root 回落通道 |
+| `WifiServiceOps` | Shizuku / root 进程内 | `IWifiManager` 反射调用的唯一实现（`disconnect` / `disableNetwork` / `enableNetwork`），含按参数类型精确匹配新旧服务端签名与 `pkgForUid()` 归因包名；被 `RemoteShellService` 与 `RootShellMain` 共用 |
 | `StartArgs` / `CoreCommandArgs` / `TextArgs` / `RefreshRateArgs` / `BoolArgs` | 主进程 | `@InvokeArg` 参数结构（字段均可空，缺参判空后 reject，避免 `lateinit` 崩溃） |
 
 ---
@@ -288,7 +294,8 @@ Rust 先 `set_wifi_curfew_config(json)` 暂存，再调无参 `run_wifi_curfew()
 flowchart TD
     A["run(json, force)"] --> B{"enabled 且 在窗口内<br/>或提前准备窗口?"}
     B -->|否| C["restore(channel)<br/>unblockWifi + 必要时打开本程序关过的 WiFi"]
-    C --> D{"weakRssi 小于 0?"}
+    C -->|"action = restore-failed"| RF["直接返回 restore-failed<br/>不让弱信号结果覆盖恢复失败"]
+    C -->|其余| D{"weakRssi 小于 0?"}
     D -->|是| E["checkWeakSignal"]
     E --> E1{"RSSI 低于阈值?"}
     E1 -->|否| E4["unblockWifi(KEY_WEAK_NET)<br/>有还原则 weak-probe，否则 null"]
@@ -296,48 +303,79 @@ flowchart TD
     E5 -->|否| E2["weak-no-cellular<br/>保持 WiFi 不动"]
     E5 -->|是| E3["blockWifi(KEY_WEAK_NET)<br/>disableNetwork + disconnect<br/>记 KEY_WEAK → weak-off"]
     D -->|否| F["返回 restore 结果"]
-    B -->|是| G{"当前 SSID 在放行名单?"}
+    B -->|是| G0["迁移旧版 KEY_DISABLED<br/>recoverSwitchDisabled(keepBlocked=true)<br/>disableBlockedNetworks 记 KEY_BLOCKED_NET"]
+    G0 --> G{"当前 SSID 在放行名单?"}
     G -->|是| H["keep"]
-    G -->|否| I{"放行名单非空?"}
-    I -->|是| J["按 networkId 逐个尝试<br/>enableSavedNetwork / connect-network"]
-    J --> K{"确认连上目标?"}
+    G -->|否| G1{"blocked = 当前 SSID 命中断开名单?"}
+    G1 -->|是| G2["disconnectWifi 断开当前连接"]
+    G1 -->|否| I
+    G2 --> I{"放行名单非空且有系统已保存的候选?"}
+    I -->|是| I1{"距上次尝试 ≥ 60 s?"}
+    I1 -->|否| RW["retry-wait"]
+    I1 -->|是| I2["按轮转下标选目标<br/>快照落盘后 enableSavedNetwork 逐个尝试<br/>成功后逐条收缩恢复日志"]
+    I2 --> I3["recoverSwitchDisabled(keepBlocked=true)<br/>收回 disableOthers 副作用"]
+    I3 --> K{"确认连上目标?"}
     K -->|是| L["connect"]
-    K -->|否| M{"当前 SSID 命中断开名单?"}
-    I -->|否| M
+    I -->|否| M{"blocked?"}
+    K -->|否| M
     M -->|否| N["keep + tried 原因"]
-    M -->|是| O["blockWifi(KEY_BLOCKED_NET)<br/>记 KEY_DISABLED"]
-    O --> P["wifi-off / failed"]
+    M -->|是| O["disconnect / failed<br/>WiFi 硬件保持开启"]
 ```
 
-判定顺序上的两个刻意选择：
+判定顺序上的三个刻意选择：
 
 1. **放行优先**：只要连着放行网络就不动，无论是否命中断开名单。
-2. **兜底才断网**：放行目标全部连不上时，只有当前网络确实在断开名单里才断；未连接或连着名单外网络保持原样，并把失败原因（`tried`）如实带回。
+2. **先断开、再切放行**：当前网络命中断开名单时先 `disconnectWifi` 断开这条连接，再去尝试切到放行目标；未命中断开名单且无放行目标可切则保持原样，并把失败原因（`tried`）如实带回。
+3. **只断连接、不关 WiFi**：窗口内不再回落关掉 WiFi 硬件（见 6.3），`wifi-off` 动作已从守则中消失；`blockWifi` 的 `fallbackOff` 参数随之删除，断不开就如实失败。
+
+窗口外这一侧还有一条**恢复优先**的短路：`restore(channel)` 返回 `action="restore-failed"` 时 `run()` **立即原样返回**，不再继续走弱信号判定——否则一次失败的恢复会被随后的弱信号结果覆盖，Rust 侧的跨拍重试标记随之丢失，崩溃残留的禁用网络就再也没有恢复机会。
 
 **窗口判定**（`inCurfewWindow` / `inPrepareWindow`）：`nowMinutes < restoreStart` 即视为窗口内（跨午夜），否则到 `switchTimeFor(weekday)` 才进入窗口——周日至周四（`weekday in 0..4`）为 23:00，周五、周六为 23:30。`inPrepareWindow` 在切换时刻前 `prepareLead`（钳制 `0..180`）分钟内、且尚未进入真窗口时返回真，让这一拍也走窗口内的放行切换流程；`force=true`（调试 `testCurfew`）同样按窗口内处理。提前准备窗口让"换网发现/握手/拿地址"在到点前完成，到点只差断开与补出站。
 
-### 6.3 断网：断开连接优先、关 WiFi 兜底
+### 6.3 断网：只断开连接、不关 WiFi 硬件
 
-窗口内没有可用放行目标、且当前网络命中断开名单时，`blockWifi(netIdKey)` 是唯一的断网入口，顺序固定为：
+窗口内的断网**只有两条系统动作**，都不改动系统里保存的网络配置、也绝不再关 WiFi 硬件：
 
-1. `currentSsidNetIds()` 取当前 SSID 的**全部** networkId：先用 `currentNetId()` 读当前连接的 netId 与 `currentSsid()` 读 SSID，再按 SSID 从 `cmd wifi list-networks` 的 `parseNetworks` 结果中找出同一 SSID 的所有 netId（如 Android 15+ 按安全模式拆出的 wpa2/wpa3 多条配置），并与当前 netId 合并；取不到 netId 则本步跳过；
-2. 对取到的每个 netId 逐个 `CurfewShell.disableSavedNetwork(context, id)` 把配置标记为「不自动连接」，成功的 id 一起以 `StringSet` 记进 `KEY_BLOCKED_NET` / `KEY_WEAK_NET`（两条规则各记各的，恢复时 `unblockWifi` 逐个启用）。只禁当前连接的那一条 netId 会被同一 SSID 的其余配置按 autojoin 秒连回，因此必须全禁；
-3. `CurfewShell.disconnectWifi(context)` 断开当前连接——**顺序不能反**：先断后禁的话，系统会在断开后立刻按 autojoin 连回同一 SSID，等于没断开；
-4. 只有 `disconnect` 没成功（无执行通道、接口调用失败）才回落 `setWifiEnabled(false)` 关掉 WiFi 硬件，否则规则完全失效。
+1. `disableBlockedNetworks(saved, excluded, allowed)`：从 `cmd wifi list-networks` 的 `parseNetworks` 结果里筛出所有命中断开名单（且不在放行名单）的 SSID，把它们**全部** netId 的并集先用 `commit()` **同步**追加进 `KEY_BLOCKED_NET` 作为恢复日志，落盘成功后才逐个 `CurfewShell.disableSavedNetwork(context, id)` 把配置标记为「不自动连接」（Android 15+ 同一 SSID 按安全模式拆成 wpa2/wpa3 多行，只禁当前连接那一条会被其余配置按 autojoin 秒连回）。日志写盘失败时**直接放弃**、不碰系统网络（返回 `ShellTrace(false, …)`，`trace` 里写明"恢复快照落盘失败，未修改系统网络"）——否则被禁的 netId 在进程崩溃后无人恢复。
+2. `CurfewShell.disconnectWifi(context)`：当前 SSID 命中断开名单时断开这条连接，让流量接管。这一步在切换放行目标**之前**做，因此顺序天然满足"先禁自动连接、再断开"（反过来的话系统会在断开后立刻按 autojoin 连回同一 SSID）。
 
-整个过程**不关 WiFi 硬件、不删系统里保存的配置**——恢复时 `enableNetwork` 就能重新连上，用户不需要重输密码（这也是刻意不用 `forget-network` 的原因）。`restore(channel)` 与 `unblockWifi(netIdKey)` 负责反向：先重新启用被标记的网络配置，只有在「曾回落关过 WiFi」（`KEY_DISABLED` 为真）时才把硬件开回来；两者都无事可做时返回 `action="idle"`。
+`blockedNetIds(saved, excluded, allowed)` 把「当前配置命中断开名单的 netId」与「`KEY_BLOCKED_NET` 里已记录的 netId」求并集，供 `recoverSwitchDisabled(blockedIds, keepBlocked = true)` 在收回 `disableOthers` 副作用时**跳过**名单内网络——否则切换前的残留守卫会把本应保持禁用的网络又解禁。
 
-`setWifiEnabled(enable)` 本身是两级降级：先试 `cmd wifi set-wifi-enabled enabled|disabled`（Android 11+ 的 shell 子命令），`exit=0` 即成功；否则退到 `svc wifi enable|disable`。两条都失败时把各自原始输出（压缩成一行、截断 120 字符）放进 `trace` 返回，用户能看到"卡在哪一步、报了什么"。
+整个过程**不关 WiFi 硬件、不删系统里保存的配置**——恢复时 `enableNetwork` 就能重新连上，用户不需要重输密码（这也是刻意不用 `forget-network` 的原因）。`restore(channel)` 与 `unblockWifi(netIdKey, validNetIds)` 负责反向：先重新启用被标记的网络配置，只有在「曾回落关过 WiFi」（旧版本残留的 `KEY_DISABLED` 为真）时才把硬件开回来；两者都无事可做时返回 `action="idle"`。`restore` 会把 `unblockWifi` 与 `recoverSwitchDisabled` 的 `ShellTrace.ok` 一并汇总，任一失败即返回 `restore-failed` 并保留恢复日志，下一拍继续重试。
+
+#### 恢复日志的收缩与失效清理
+
+三条恢复日志（`KEY_BLOCKED_NET` / `KEY_WEAK_NET` / `KEY_SWITCH_DISABLED`）都可能在系统侧被用户删网络后残留成"永远恢复不了的 netId"，因此恢复路径按**逐条收缩**处理：
+
+- **可信列表才允许清理**：`currentValidNetIds()` 读一次 `cmd wifi list-networks`，只有 `WifiCurfewPolicy.successfulNetworkListing(raw)` 判定通过（首行是 `exit=0` **且**含 `Network Id` 表头）才解析成有效 netId 集合；错误文本、空输出、无执行通道一律返回 `null`。
+- **列表不可用不动日志**：`WifiCurfewPolicy.staleNetIds(recorded, validNetIds)` 在 `validNetIds == null` 时返回空集——列表读不到就把"缺失"当成"已删除"会误删整份恢复日志，等于放弃恢复。只有拿到可信列表后，缺失的 netId 才被判为已删除，直接移出日志并记一条 `forgetDeleted(<id>)=>ok`。
+- **每条成功即收缩**：`unblockWifi` / `recoverSwitchDisabled` 每成功恢复一个 netId 就立刻用 `persistNetIdJournal(key, remaining)` 同步写回（空集时 `remove(key)` 而不是写空集合），因此进程在循环中途崩溃后重跑也是幂等的，不会重复解禁已恢复的网络。
+- **非法记录不再静默跳过**：`raw.toIntOrNull()` 解析失败时记 `invalidNetId(<raw>)` 并把 `ok` 置假——旧实现直接 `continue`，坏记录既不清除也不报错，用户只看到恢复永远不成功。
+
+窗口入口还有一条**旧状态迁移**：若 `KEY_DISABLED` 为真（旧版本曾整片关掉 WiFi），先 `setWifiEnabled(true)` 并把该标记 `commit()` 清掉，之后才进入名单判定。
+
+`setWifiEnabled(enable)` 本身是两级降级：先试 `cmd wifi set-wifi-enabled enabled|disabled`（Android 11+ 的 shell 子命令），`exit=0` 即成功；否则退到 `svc wifi enable|disable`。两条都失败时把各自原始输出（压缩成一行、截断 120 字符）放进 `trace` 返回，用户能看到"卡在哪一步、报了什么"。它现在只用于**恢复**旧状态与调试命令，窗口内的断网不再经过它。
+
+#### 放行目标切换：轮转、节流与副作用回收
+
+窗口内连着非放行网络时，守则会主动切到放行目标，这条路径的要点是**不把用户正连着的网络禁掉整个夜间**：
+
+- **候选**：放行名单中在 `cmd wifi list-networks` 里确实存在的项（`target to SavedNetwork`）。一个都没有时只记一条 `tried`（"放行名单里没有系统已保存的网络"）；`dryRun` 直接返回 `would-connect`；`CurfewShell.ready()` 为假（无 Shizuku/root）时记"自动切换需要 Shizuku 或 root 执行通道"。
+- **节流与轮转**：`KEY_LAST_SWITCH_AT` 记录最近一次连接请求时刻，`WifiCurfewPolicy.shouldAttempt(now, lastAttempt)`（`RETRY_INTERVAL_MS = 60 s`，时钟回拨也放行）判定是否还不到重试时间，不到就返回 `action="retry-wait"`；到时间则用 `KEY_SWITCH_CURSOR` + `WifiCurfewPolicy.targetIndex(cursor, count)`（`Math.floorMod`，候选非空由调用方保证）挑一个目标，把时刻与 `cursor+1` 写回。失败的目标因此**一分钟后**重新进入候选，而不是像旧实现那样整窗口永久拉黑（`KEY_SWITCH_FAILED_TARGETS` 已不再读取，只在出窗 `restore` 里清理完成迁移）。
+- **WAL 先行**：`snapshotAllNetIds(saved)` 把全量 netId 与既有记录求并集后用 `commit()` **同步**写入 `KEY_SWITCH_DISABLED`，返回布尔；写盘失败就直接返回 `action="failed"`（`trace` 说明"切换快照落盘失败，未修改系统网络"）而**不调用**系统连接接口——`disableOthers=true` 的批量副作用必须有落盘依据，否则进程崩溃后无人恢复。
+- **逐 netId 尝试**：对选中目标的每个 netId 调 `enableSavedNetwork(id)`（`disableOthers=true`，走系统已存凭据，不需要明文密码），受理成功的 id 用 `removeSwitchDisabled(id)`（经 `persistNetIdJournal` 同步收缩）从快照里移出，再用 `awaitSsid(target)` 确认真的连上（最长 `SWITCH_CONFIRM_MS = 8000`，`SWITCH_CONFIRM_STEP_MS = 800`）。日志收缩失败不阻断连接，只记一条 `tried`（"切换日志收缩失败，将按原快照恢复"）——残留条目会让下一轮 `recoverSwitchDisabled` 再解禁一次，结果幂等。
+- **立即回收副作用**：**无论成功与否**都紧跟一次 `recoverSwitchDisabled(blockedIds, keepBlocked = true, validNetIds)`，把 `disableOthers` 连带禁掉的网络当场放回（名单内网络保持禁用）。旧实现只在失败后回收、成功时保留到出窗，结果用户整夜连不上任何非放行网络。
+- **结果**：连上返回 `action="connect"`；否则追加"将在下一分钟重试"并继续走下面的断开/保持判定。已连放行网络时清掉 `KEY_LAST_SWITCH_AT` 并返回 `keep`。
 
 ### 6.4 弱信号规则
 
-弱信号只在**窗口外**生效（窗口内守则已决定断连，不该被信号强度二次干预）。断连之后读不到 RSSI，因此按 `WEAK_PROBE_MS`（5 分钟）开回来复探一次：复探前先 `unblockWifi(KEY_WEAK_NET)` 把上一轮标记为「不自动连接」的配置放回去，再 `setWifiEnabled(true)`，两条动作的 `trace` 用 ` | ` 拼接后一起返回；下一拍若仍弱会再断，恢复则保持开启。等待窗口内返回 `null`（无动作），避免每拍刷一条日志。`KEY_WEAK` 与 `KEY_DISABLED` 分开记，两条规则各自还原各自的状态——避免"程序关的"与"用户关的"混淆。
+弱信号只在**窗口外**生效（窗口内守则已决定断连，不该被信号强度二次干预）。断连之后读不到 RSSI，因此按 `WEAK_PROBE_MS`（5 分钟）开回来复探一次：复探前先 `unblockWifi(KEY_WEAK_NET, currentValidNetIds())` 把上一轮标记为「不自动连接」的配置放回去，再 `setWifiEnabled(true)`，两条动作的 `trace` 用 ` | ` 拼接后一起返回；下一拍若仍弱会再断，恢复则保持开启。等待窗口内返回 `null`（无动作），避免每拍刷一条日志。`KEY_WEAK` 与 `KEY_DISABLED` 分开记，两条规则各自还原各自的状态——避免"程序关的"与"用户关的"混淆。
 
-复探路径之外还有一条**达标即还原**的分支：RSSI 直接判定已高于阈值时（用户可能靠手动切到别的强信号网络才恢复，WiFi 也可能已被重新打开），先 `unblockWifi(KEY_WEAK_NET)` 把上一轮标记为「不自动连接」的那条配置重新启用；确有还原动作时返回 `action="weak-probe"`（带 `channel` 与 `trace`），否则才返回 `null`。否则被禁用的网络配置在「不是自己复探恢复」的路径上永远回不来。
+复探路径之外还有一条**达标即还原**的分支：RSSI 直接判定已高于阈值时（用户可能靠手动切到别的强信号网络才恢复，WiFi 也可能已被重新打开），先 `unblockWifi(KEY_WEAK_NET, currentValidNetIds())` 把上一轮标记为「不自动连接」的那条配置重新启用；确有还原动作时返回 `action="weak-probe"`（带 `channel` 与 `trace`），否则才返回 `null`。否则被禁用的网络配置在「不是自己复探恢复」的路径上永远回不来。
 
-关 WiFi 前必须先确认**流量可用**：`hasCellularFallback()` 用 `ConnectivityManager` 遍历 `allNetworks`，只认同时具备 `TRANSPORT_CELLULAR` 与 `NET_CAPABILITY_INTERNET` 的网络——移动数据关闭时系统仍可能列出蜂窝网络对象但没有 `INTERNET` 能力，据此区分"有网"与"只是有 SIM"。不可用时返回 `action="weak-no-cellular"`（带 `channel`/`rssi`，`trace="no_cellular_internet"`）并**保持 WiFi 不动**，因为移动数据关闭或飞行模式下关 WiFi 会让设备彻底断网，比待在弱 WiFi 上更糟。读网络状态只需 `ACCESS_NETWORK_STATE`（install-time 普通权限），与执行通道无关；查询本身抛异常时按"无回退"处理，但会打一条 `Log.w`（读取失败即无法确认有流量，退回不切流量是安全方向，留下原因才能让"信号弱却没反应"可诊断）。
+断开连接前必须先确认**流量可用**：`hasCellularFallback()` 用 `ConnectivityManager` 遍历 `allNetworks`，只认同时具备 `TRANSPORT_CELLULAR` 与 `NET_CAPABILITY_INTERNET` 的网络——移动数据关闭时系统仍可能列出蜂窝网络对象但没有 `INTERNET` 能力，据此区分"有网"与"只是有 SIM"。不可用时返回 `action="weak-no-cellular"`（带 `channel`/`rssi`，`trace="no_cellular_internet"`）并**保持 WiFi 不动**，因为移动数据关闭或飞行模式下关 WiFi 会让设备彻底断网，比待在弱 WiFi 上更糟。读网络状态只需 `ACCESS_NETWORK_STATE`（install-time 普通权限），与执行通道无关；查询本身抛异常时按"无回退"处理，但会打一条 `Log.w`（读取失败即无法确认有流量，退回不切流量是安全方向，留下原因才能让"信号弱却没反应"可诊断）。
 
-阈值判定读 RSSI 走**双通道**（见 6.8）：先取 `WifiManager.connectionInfo.rssi`，拿不到再退回 shell，因此没有 Shizuku/root 通道时弱信号规则依然生效，只是「断开连接 / 关 WiFi」这一步仍需执行通道。
+阈值判定读 RSSI 走**双通道**（见 6.8）：先取 `WifiManager.connectionInfo.rssi`，拿不到再退回 shell，因此没有 Shizuku/root 通道时弱信号规则依然生效，只是「断开连接」这一步仍需执行通道。
 
 ### 6.5 执行通道：Shizuku / root
 
@@ -351,7 +389,7 @@ flowchart LR
     S1 -->|否| R1
     S2 -->|是| SH
     S2 -->|否| NONE["none"]
-    R1 -->|是| ROOT["su -c 命令"]
+    R1 -->|是| ROOT["su -c 命令<br/>+ app_process RootShellMain<br/>（IWifiManager 动作）"]
     R1 -->|否| NONE
 ```
 
@@ -366,7 +404,7 @@ flowchart LR
 
 `rootAvailable()` 用 `su -c id` 的退出码判定，**不解析输出**，避开各 ROM 的 su 提示差异。
 
-注意通道能力不对称：`exec()`（`cmd wifi ...`）在 Shizuku 与 root 两条通道上都可用，而 6.7 的三个 `IWifiManager` 直调动作**只走 Shizuku UserService**——`su -c` 是另起进程，拿不到本进程的 binder 代理。因此只有 root 没有 Shizuku 时，断连/禁自动连接会返回 `null`，`blockWifi` 随之回落到关 WiFi。
+注意通道能力：`exec()`（`cmd wifi ...`）在 Shizuku 与 root 两条通道上都可用；6.7 的三个 `IWifiManager` 直调动作也是**双通道**——`CurfewShell` 先走 Shizuku 的 `UserService`，binder 失效或调用抛异常时 `dropChannel()` 后立即回落 root 的 `app_process` helper `RootShellMain`（`su -c CLASSPATH=… app_process / … RootShellMain enable|disable|disconnect`，内部与 UserService 共用 `WifiServiceOps`，输出协议同为 `ok`/`fail`/`error:…`）。因此只有 root 没有 Shizuku 时断连/禁自动连接同样能落地，只有两条通道都不可用时才返回 `null`。
 
 核心与守则都在主进程，Shizuku 的 binder 由 `ShizukuProvider` 直接注入本进程，因此这套判定无需任何跨进程补注入即可工作（见 9.2）。
 
@@ -378,11 +416,11 @@ Shizuku 的 `UserService` 是独立进程，bind 一次约 1 秒，而 **unbind 
 
 - `CurfewShell` 里缓存**唯一一个** `IRemoteShell` 连接（`@Volatile channel` + `CHANNEL_LOCK`），binder 还活着就直接复用，只有 `isBinderAlive` 为假才重建；
 - `RemoteShellService.onTransact` 拦截 `TRANSACTION_DESTROY = 16777115`（Shizuku 向 UserService 发的值，与 AIDL 声明的 16777114 不同是官方约定），收到即 `exitProcess(0)`；
-- 绑定参数 `daemon(true).processNameSuffix("shell").version(3)`；绑定超时 `SHELL_WAIT_MS = 8000`。`version` 每次给 `IRemoteShell` 增删方法都要递增（当前 `3` 对应新增的 `disconnectWifi` / `disableSavedNetwork`），否则 Shizuku 会复用旧版 UserService 进程，新方法调用直接 `NoSuchMethodError`。
+- 绑定参数 `daemon(true).processNameSuffix("shell").version(5)`；绑定超时 `SHELL_WAIT_MS = 8000`。`version` 每次给 `IRemoteShell` 增删方法（或改动其字节码，如本轮抽出共享的 `WifiServiceOps`）都要递增（当前 `5`），否则 Shizuku 会复用旧版 UserService 进程，新方法调用直接 `NoSuchMethodError`。
 
 ### 6.7 `IWifiManager` 三个直调动作：切网 / 断连 / 禁自动连接
 
-`cmd wifi connect-network` 对 wpa2/wpa3/wep **强制要求显式密码**，而系统存的是加密凭据、拿不到明文——这是旧实现切不动加密网络的根因。`RemoteShellService` 因此提供三个直调 `IWifiManager` 的动作，三者都只经 Shizuku 通道（`CurfewShell` 转发，无通道返回 `null`），AIDL 契约见 `IRemoteShell`：
+`cmd wifi connect-network` 对 wpa2/wpa3/wep **强制要求显式密码**，而系统存的是加密凭据、拿不到明文——这是旧实现切不动加密网络的根因。`RemoteShellService` 因此提供三个直调 `IWifiManager` 的动作，三者都经 `CurfewShell` 转发，Shizuku UserService 优先、失败回落 root helper，AIDL 契约见 `IRemoteShell`，实际反射调用集中在共享的 `WifiServiceOps`：
 
 | 动作 | 服务端调用 | 语义 |
 | --- | --- | --- |
@@ -392,14 +430,15 @@ Shizuku 的 `UserService` 是独立进程，bind 一次约 1 秒，而 **unbind 
 
 三个动作的共同要点：
 
+- 双通道：Shizuku UserService（`RemoteShellService`）与 root 的 `app_process` helper（`RootShellMain`，参数 `enable <netId> <0|1>` / `disable <netId>` / `disconnect`）共用同一份 `WifiServiceOps` 反射实现，输出协议一致；`CurfewShell` 在 binder 失效或调用抛异常时 `dropChannel()` 并回落 root，两条都不可用才返回 `null`；
 - 服务端签名随版本漂移，按**参数类型精确匹配**（如 `(int, boolean, String)` 新版 / `(int, boolean)` 旧版，`disconnect(String)` 新版 / `disconnect()` 旧版），只数参数个数会撞 `IllegalArgumentException`；都找不到对应签名时返回 `error:no-...`；
-- `packageName` 用 `android`（uid 0）或 `com.android.shell`（uid 2000）；
+- `packageName` 由 `WifiServiceOps.pkgForUid()` 决定：uid 0（root）用 `android`，否则（shell，uid 2000）用 `com.android.shell`；
 - 返回 `"ok"` / `"fail"` / `"error:<原因>"`，与 `exec` 的 `exit=` 格式区分；
 - `IWifiManager` 代理通过 `ServiceManager.getService("wifi")` + `IWifiManager$Stub.asInterface` 反射取得，事务码交给框架，不复制 AIDL。
 
 单靠 `disconnectWifi` 不够：只断当前连接的话系统仍会按 autojoin 重连回同一 SSID，所以断连必须配合 `disableSavedNetwork`（见 6.3 的顺序要求）。
 
-没有 Shizuku 时回落 `cmd wifi connect-network "<ssid>" open|owe`（仅免密网络），加密网络则如实回报"需要 Shizuku 通道"，不假装切过。
+没有可用执行通道时不再回落 `cmd wifi connect-network`：`CurfewShell.ready()` 为假时守则直接记一条"自动切换需要 Shizuku 或 root 执行通道"到 `tried`，不假装切过。
 
 ### 6.8 读 SSID 走 shell、读 RSSI 走双通道
 
@@ -416,7 +455,7 @@ RSSI 不受这层脱敏影响，`currentRssi()` 因此是**双通道**：
 
 `parseNetworks` 解析 `cmd wifi list-networks` 的固定列宽输出（`%-12d %-32s %-4s`），并把**同一 SSID 的全部 networkId**收集进 `SavedNetwork.netIds`——Android 15 会把一个网络按安全模式拆成多条（wpa2-psk / wpa3-sae^、open / owe^），只取首行会在首个配置不可用时直接失败。
 
-`currentNetId()` 同样只走 shell 读 `cmd wifi status`（`WifiManager.connectionInfo.networkId` 在 Android 12+ 对无定位权限的应用脱敏成 `-1`），但解析用大小写不敏感的正则 `Net(?:work)? ID: (-?\d+)`：该字段名随版本变过，Android 14+ 输出 `Net ID`，更早的版本是 `Network Id`，只匹配旧写法会让新系统上永远取不到 netId，`blockWifi` 随之退化为"取不到 netId"并直接回落关 WiFi。
+`currentNetId()` 同样只走 shell 读 `cmd wifi status`（`WifiManager.connectionInfo.networkId` 在 Android 12+ 对无定位权限的应用脱敏成 `-1`），但解析用大小写不敏感的正则 `Net(?:work)? ID: (-?\d+)`：该字段名随版本变过，Android 14+ 输出 `Net ID`，更早的版本是 `Network Id`，只匹配旧写法会让新系统上永远取不到 netId，弱信号的 `blockWifi` 随之退化为"取不到 netId"，只能靠 `disconnect` 断开连接。
 
 ### 6.9 事件驱动：常驻 WiFi 回调
 
@@ -535,13 +574,20 @@ Rust 侧 `update_cmds::install_update` 先 `canonicalize` 并校验落在 `updat
 | 到点才切放行网络，换网尚未完成就被要求断开 | WiFi 换网需发现/握手/拿地址，到点才动手会空等 | 切换时刻前 `prepareLead` 分钟内先进提前准备窗口切到放行网络，到点只差断开/补出站（见 6.2） |
 | 守则日志每拍刷一条 | 弱信号复探在等待窗口内返回结果 | 窗口内返回 `null`（无动作），仅跨档触发 |
 | 断开后几秒又自动连回同一 SSID | 只调 `disconnect` 不够，系统按 autojoin 重连 | 先 `disableSavedNetwork(netId)` 标记不自动连接、再 `disconnectWifi()`，顺序不可反（见 6.3） |
-| Android 15+ 断开后仍被秒连回同一 SSID | 同一 SSID 按安全模式拆成多条配置（wpa2/wpa3 各一行），只禁当前连接的 netId，其余配置仍会 autojoin 连回 | `currentSsidNetIds()` 从 `cmd wifi list-networks` 找出该 SSID 的全部 netId 并逐个 `disableSavedNetwork`，成功 id 全记入 `KEY_*_NET` 供 `unblockWifi` 逐个还原（见 6.3、6.8） |
+| Android 15+ 断开后仍被秒连回同一 SSID | 同一 SSID 按安全模式拆成多条配置（wpa2/wpa3 各一行），只禁当前连接的 netId，其余配置仍会 autojoin 连回 | `disableBlockedNetworks()` 从 `cmd wifi list-networks` 筛出名单内 SSID 的全部 netId 逐个 `disableSavedNetwork`，先同步落盘 `KEY_BLOCKED_NET` 再动手；弱信号路径同理走 `currentSsidNetIds()`（见 6.3、6.8） |
 | 断连后恢复时要求用户重新输密码 | 用 `forget-network` 会删掉系统里的网络配置 | 只标记「不自动连接」，配置保留；恢复时 `enableSavedNetwork(netId)` 直接连回（见 6.7） |
-| 只有 root 没有 Shizuku 时断连退化为关 WiFi | `IWifiManager` 直调动作只经 Shizuku UserService，`su -c` 拿不到 binder 代理 | 如实回报 `disableNetwork`/`disconnect` 的 `null` 与回落原因，`trace` 里可见卡在哪一步（见 6.5、6.3） |
+| 切到放行网络后，用户整夜连不上其它任何已存网络 | `enableNetwork(disableOthers=true)` 会把目标以外的网络全部持久禁用，旧实现只在切换失败时才放回 | 每次尝试后（成功与否）立即 `recoverSwitchDisabled(blockedIds, keepBlocked = true)` 收回副作用，名单内网络仍由 `KEY_BLOCKED_NET` 保持禁用（见 6.3） |
+| 进程崩溃后一批 netId 无人恢复 | `disableOthers` / `disableNetwork` 的批量副作用在内存里，落盘晚于系统调用 | 两处都先 `commit()` 同步写恢复日志再调系统接口：`snapshotAllNetIds` 失败即放弃切换，`disableBlockedNetworks` 日志落盘失败即不碰系统网络（见 6.3） |
+| 某个放行目标连不上，整晚再没机会重试 | 旧实现用 `KEY_SWITCH_FAILED_TARGETS` 把失败目标在本窗口内永久拉黑 | 改为 `KEY_LAST_SWITCH_AT` + `WifiCurfewPolicy.shouldAttempt`（60 s 节流）+ `KEY_SWITCH_CURSOR` 轮转，失败目标一分钟后重新进入候选，节流期内返回 `retry-wait`（见 6.3） |
+| 只有 root 没有 Shizuku 时断连失效 | 旧实现 `IWifiManager` 直调动作只经 Shizuku UserService | `CurfewShell` 在 Shizuku 不可用/调用抛异常时回落 root 的 `app_process` helper `RootShellMain`，两条通道共用 `WifiServiceOps`（见 6.5、6.7） |
 | 写 `Settings.Global` 成功却被判失败 | `settings put` 成功时不打印任何输出，用"有没有输出"当成败判据会误判 | 跨插件写设置一律走 `CurfewShell.execWithCode`，按退出码判定（空输出也算成功，见 6.5） |
 | 守则事件堆积 / `curfew_event` 广播解析失败 | 高频 RSSI 回调逐条起线程；结果用字符串拼接，SSID 或异常消息里的引号破坏 JSON | `curfewBusy` 去重 + 单线程执行器；结果改用 `JSONObject` 构造（见 6.9） |
 | 无执行通道时弱信号规则静默失效 | 旧实现只从 `cmd wifi status` 取 RSSI，没通道就取不到 | `currentRssi()` 先走 `WifiManager.connectionInfo.rssi`（普通权限），`-127`/`null` 时才回落 shell（见 6.8） |
-| 弱信号关 WiFi 后设备彻底断网 | 移动数据关闭或飞行模式下，关 WiFi 就没有任何出口 | 关前 `hasCellularFallback()` 校验 `TRANSPORT_CELLULAR` + `NET_CAPABILITY_INTERNET`，不可用则返回 `weak-no-cellular` 并保持 WiFi（见 6.4） |
+| 弱信号断开后设备彻底断网 | 移动数据关闭或飞行模式下，断开 WiFi 连接就没有任何出口 | 断连前 `hasCellularFallback()` 校验 `TRANSPORT_CELLULAR` + `NET_CAPABILITY_INTERNET`，不可用则返回 `weak-no-cellular` 并保持 WiFi（见 6.4） |
 | 弱信号断开过的那条网络配置一直回不来 | 用户手动切到别的强信号网络后 RSSI 已达标，旧实现只 `return null`，从未 `unblockWifi` | 达标分支先 `unblockWifi(KEY_WEAK_NET)` 还原被标记的网络，确有还原时返回 `weak-probe`（见 6.4） |
-| Android 14+ 上守则取不到 netId，断开退化为关 WiFi | `cmd wifi status` 字段名从 `Network Id` 改为 `Net ID`，旧正则匹配不到 | 正则改为大小写不敏感的 `Net(?:work)? ID: (-?\d+)`，新旧字段名都认（见 6.8） |
+| Android 14+ 上守则取不到 netId，断开动作退化为只能 disconnect | `cmd wifi status` 字段名从 `Network Id` 改为 `Net ID`，旧正则匹配不到 | 正则改为大小写不敏感的 `Net(?:work)? ID: (-?\d+)`，新旧字段名都认（见 6.8） |
 | 核心拿不到 Shizuku binder，守则 `cmd wifi` 与 SSID 读取静默失效 | 若把 `CoreService` 拆到独立进程：Shizuku binder 广播只发一次且只到主进程，独立进程注册接收器时广播已过 | 保持 `CoreService` 与 UI 同进程（Manifest 不写 `android:process`），binder 由 `ShizukuProvider` 直接注入本进程（见 9.2） |
+| 恢复失败被随后的弱信号结果覆盖，崩溃残留网络再无人恢复 | `run()` 在窗口外先 `restore` 再判弱信号，弱信号分支的返回值会盖掉 `restore-failed` | `restore` 返回 `action="restore-failed"` 时 `run()` 立即原样返回，Rust 侧保留跨拍重试标记（见 6.2） |
+| 用户删掉某条网络后，恢复日志里残留的 netId 让恢复永远不成功 | 系统侧已删除的 netId 解禁必失败，日志里那条记录永远留着 | 先 `currentValidNetIds()` 取可信列表，再由 `WifiCurfewPolicy.staleNetIds` 判出已删除的 netId，直接移出日志并记 `forgetDeleted`（见 6.3） |
+| `cmd wifi list-networks` 报错时恢复日志被整份清空 | 把"读不到列表"当成"所有网络都没了"，缺失即判删除 | `WifiCurfewPolicy.successfulNetworkListing` 要求首行 `exit=0` **且**含 `Network Id` 表头；列表不可信时 `staleNetIds` 返回空集，日志不动（见 6.3） |
+| 恢复日志里一条坏记录让恢复永远报失败却查不到原因 | 旧实现 `toIntOrNull()` 失败就 `continue`，既不清除也不记录 | 记一条 `invalidNetId(<raw>)` 并把 `ok` 置假，坏记录在 trace 里可见（见 6.3） |

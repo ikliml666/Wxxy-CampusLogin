@@ -83,7 +83,16 @@ export const DEFAULT_CONFIG: Config = {
   logRetentionDays: 7,
   logLevel: 'warning',
   logModuleLevels: '',
-  configVersion: 5,
+  // 以下字段由 Rust Config 生成 DTO 引入，默认值与后端 serde default 对齐
+  adapter1Account: '',
+  adapter2Account: '',
+  deviceAliases: {},
+  displayName: '',
+  skipSha256WhenMissing: false,
+  vpnAccount: '',
+  vpnPasswordEnc: '',
+  selfServiceViaVpn: true,
+  configVersion: 6,
 }
 
 export const ISP_OPTIONS = [

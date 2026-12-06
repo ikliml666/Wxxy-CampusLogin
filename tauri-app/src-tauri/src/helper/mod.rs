@@ -14,60 +14,19 @@
 
 use serde::Serialize;
 
-/// 审计 A11：校验 ProgramData 候选路径合法性（绝对、非相对、含盘符/根）。
-/// SHGetKnownFolderPath 与环境变量都可能被劫持/损坏，写入前提是路径可信。
-fn validate_programdata_path(p: &std::path::Path) -> bool {
-    if !p.is_absolute() || p.as_os_str().is_empty() {
-        return false;
-    }
-    // Windows 语义：首个成分必须是盘符前缀（C:\）或根目录（\\server\share）
-    matches!(
-        p.components().next(),
-        Some(std::path::Component::Prefix(_)) | Some(std::path::Component::RootDir)
-    )
-}
-
 /// 代理根目录（请求/结果/自检标记的固定位置）。
+///
+/// ProgramData 解析只有一处（`platform::core_autostart::program_data_dir`）：
+/// 它守 SHGetKnownFolderPath → PROGRAMDATA → `C:\ProgramData` 的回退链与绝对路径
+/// 校验，本函数只在其结果下拼代理子目录，避免「代理目录 / 核心目录」两份回退链漂移。
 pub fn proxy_base_dir() -> std::path::PathBuf {
     #[cfg(target_os = "windows")]
     {
-        // 审计 A11：优先 SHGetKnownFolderPath(FOLDERID_ProgramData)（系统权威来源，
-        // 不受进程环境变量影响——提权 helper 与计划任务 worker 的环境未必带 PROGRAMDATA）；
-        // 失败或结果不合法时回退 PROGRAMDATA 环境变量；再不行退回硬编码 C:\ProgramData。
-        let from_known_folder = known_folder_programdata().filter(|p| validate_programdata_path(p));
-        let from_env = std::env::var_os("PROGRAMDATA")
-            .map(std::path::PathBuf::from)
-            .filter(|p| validate_programdata_path(p));
-        from_known_folder
-            .or(from_env)
-            .unwrap_or_else(|| std::path::PathBuf::from(r"C:\ProgramData"))
-            .join("CampusLogin")
+        crate::platform::core_autostart::program_data_dir().join("CampusLogin")
     }
     #[cfg(not(target_os = "windows"))]
     {
         std::env::temp_dir().join("campus-login-proxy")
-    }
-}
-
-/// 审计 A11：经 SHGetKnownFolderPath 读取 ProgramData 实际位置（已有 windows
-/// Win32_UI_Shell feature，不新增依赖）。
-#[cfg(target_os = "windows")]
-fn known_folder_programdata() -> Option<std::path::PathBuf> {
-    unsafe {
-        // windows 0.58 签名：SHGetKnownFolderPath(rfid, dwflags, htoken) -> Result<PWSTR>，
-        // 成功时返回的 PWSTR 由调用方 CoTaskMemFree 释放
-        let path_ptr = windows::Win32::UI::Shell::SHGetKnownFolderPath(
-            &windows::Win32::UI::Shell::FOLDERID_ProgramData,
-            windows::Win32::UI::Shell::KNOWN_FOLDER_FLAG(0),
-            windows::Win32::Foundation::HANDLE::default(),
-        )
-        .ok()?;
-        if path_ptr.is_null() {
-            return None;
-        }
-        let result = path_ptr.to_string().ok().map(std::path::PathBuf::from);
-        windows::Win32::System::Com::CoTaskMemFree(Some(path_ptr.as_ptr() as *const _));
-        result
     }
 }
 
@@ -702,10 +661,19 @@ fn run_mac(guid: &str, mac_no_dash: &str, logs: &mut Vec<String>) -> HelperResul
     }
 }
 
+/// 编码 set_metric 条目（`{guid}:{family}:{automatic}:{metric}`）。
+///
+/// 与 [`decode_set_metric_row`] 是一对：主进程（出站切换）与 helper 进程各写一份
+/// format!/split 时，段序或标志位漂移只会在提权后的运行时暴露（失败还被归类为
+/// 业务失败、走进退避与「每日一次」告警），排查成本最高。格式定义只在此处一处。
+pub(crate) fn encode_metric_row(guid: &str, family: u16, automatic: bool, metric: u32) -> String {
+    format!("{guid}:{family}:{}:{metric}", if automatic { 1 } else { 0 })
+}
+
 /// 解码一条 set_metric 编码条目 `"{guid}:{family}:{automatic}:{metric}"`，返回
 /// （原始带花括号 GUID、协议栈 AF_INET=2/AF_INET6=23、是否自动跃点、静态跃点值）。
 /// 条目来自 ProgramData 下任何本地用户可写的请求文件，且执行方是 SYSTEM：
-/// 每个字段严格校验后才交给 Win32。
+/// 每个字段严格校验后才交给 Win32。与 [`encode_metric_row`] 互逆。
 fn decode_set_metric_row(row: &str) -> Result<(String, u16, bool, u32), String> {
     let parts: Vec<&str> = row.split(':').collect();
     if parts.len() != 4 {
@@ -1477,17 +1445,6 @@ fn write_result_file(path: &std::path::Path, result: &HelperResult) {
 mod tests {
     use super::*;
 
-    /// 审计 A11：ProgramData 路径合法性校验（绝对、非相对、含盘符/根）
-    #[cfg(target_os = "windows")]
-    #[test]
-    fn validate_programdata_path_rules() {
-        assert!(validate_programdata_path(std::path::Path::new(r"C:\ProgramData")));
-        assert!(validate_programdata_path(std::path::Path::new(r"D:\")));
-        assert!(!validate_programdata_path(std::path::Path::new("ProgramData")));
-        assert!(!validate_programdata_path(std::path::Path::new(r"..\evil")));
-        assert!(!validate_programdata_path(std::path::Path::new("")));
-    }
-
     #[test]
     fn parse_no_helper_returns_none() {
         let args = vec!["--autostart".to_string()];
@@ -1751,6 +1708,48 @@ mod tests {
             "",
         ] {
             assert!(decode_set_metric_row(bad).is_err(), "应拒绝: {bad:?}");
+        }
+    }
+
+    // === metric 条目编解码单点：encode 与 decode 必须互逆 ===
+
+    /// 编码-解码互逆：family 2/23 × automatic false/true × metric 0/1/9999。
+    /// 主进程（outbound_night）与 helper 进程各写一份 format!/split 时，段序或
+    /// 标志位漂移只会在提权后的运行时暴露；此测试把两侧钉在同一实现上。
+    #[test]
+    fn encode_metric_row_round_trips_through_decoder() {
+        for family in [2u16, 23u16] {
+            for automatic in [false, true] {
+                for metric in [0u32, 1, 9999] {
+                    let row = encode_metric_row("{AB-CD}", family, automatic, metric);
+                    let (guid, f, a, m) = decode_set_metric_row(&row)
+                        .unwrap_or_else(|e| panic!("编码行无法解码 {row:?}: {e}"));
+                    assert_eq!(
+                        (guid.as_str(), f, a, m),
+                        ("{AB-CD}", family, automatic, metric),
+                        "round-trip 失真: {row:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// 段数/协议栈/标志位非法一律拒绝：以合法编码行为基准逐段篡改，
+    /// 覆盖 helper 侧 decode 的严格校验，且不依赖手写字面量。
+    #[test]
+    fn metric_row_decoder_rejects_tampered_segments() {
+        let good = encode_metric_row("{AB-CD}", 2, false, 1);
+        let truncated = good.rsplit_once(':').map(|(head, _)| head.to_string()).unwrap();
+        for bad in [
+            // 段数不足 / 多余
+            truncated,
+            format!("{good}:9"),
+            // 协议栈只接受 2 / 23
+            good.replacen(":2:", ":6:", 1),
+            // automatic 只接受 0 / 1
+            good.replacen(":0:", ":true:", 1),
+        ] {
+            assert!(decode_set_metric_row(&bad).is_err(), "应拒绝: {bad:?}");
         }
     }
 

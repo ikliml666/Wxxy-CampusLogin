@@ -21,6 +21,7 @@ source_files:
   - android/src-tauri/src/core/runner.rs
   - android/src-tauri/src/core/status_file.rs
   - android/src-tauri/src/core/ui_bridge.rs
+  - android/core-logic/src/wifi_curfew.rs
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_backend_tauri/android_backend_tauri_monitoring.md
@@ -283,17 +284,21 @@ flowchart TD
 
 ### WiFi 就寝守则(run_wifi_curfew)
 
-判定在共享纯函数 `config::wifi_curfew::in_curfew_window` 与 `config::wifi_curfew::in_prepare_window`,两者以星期几与当前分钟数为入参,与 Kotlin 侧 `WifiCurfewRunner` 的 `inCurfewWindow` / `inPrepareWindow` 同口径(起始切换时刻 `switchTimeFor` 周日至周四 23:00、周五六 23:30);`active = in_window || preparing`,**提前准备窗口内也跑**,让到点那一刻只差出站与跃点(无线换网要发现/握手/拿地址,到点才动手会空等),真窗口内动作顺序不变。真正的 `cmd wifi` 动作在 Kotlin 侧(`WifiCurfewRunner`,经 Shizuku/root)。跨进程调用阻塞,走 `spawn_blocking`;`CURFEW_ACTIVE` 静态位记录上一拍是否处于 active(窗口内或提前准备窗口内),配合早退判定让**白天稳定态零 JNI 开销**(一次 Shizuku 绑定最长 8s 超时),未开启弱信号规则时只在 active 或"刚退出 active"才跨进程(例外见下)。组装给 Kotlin 的 payload 与常驻 watcher 共用的配置 JSON(`wifi_curfew_config_json`)现在都带上 `prepareLead`(来自 `night_prepare_minutes`,Kotlin 侧钳制在 `0..180`),与 `restoreStart` 一起用于切换时刻判定。
+判定在共享纯函数 `config::wifi_curfew::in_curfew_window` 与 `config::wifi_curfew::in_prepare_window`,两者以星期几与当前分钟数为入参,与 Kotlin 侧 `WifiCurfewRunner` 的 `inCurfewWindow` / `inPrepareWindow` 同口径(起始切换时刻 `switchTimeFor` 周日至周四 23:00、周五六 23:30);`active = in_window || preparing`,**提前准备窗口内也跑**,让到点那一刻只差出站与跃点(无线换网要发现/握手/拿地址,到点才动手会空等),真窗口内动作顺序不变。真正的 `cmd wifi` 动作在 Kotlin 侧(`WifiCurfewRunner`,经 Shizuku/root)。跨进程调用阻塞,走 `spawn_blocking`;`CURFEW_RECONCILE_PENDING` 静态位记录"是否还有未完成的出窗恢复对账"(上一拍处于 active,或上一拍恢复失败需重试),配合早退判定让**白天稳定态零 JNI 开销**(一次 Shizuku 绑定最长 8s 超时),未开启弱信号规则时只在 active 或"仍有未完成的恢复对账"时才跨进程(例外见下)。组装给 Kotlin 的 payload 与常驻 watcher 共用的配置 JSON(`wifi_curfew_config_json`)现在都带上 `prepareLead`(来自 `night_prepare_minutes`,Kotlin 侧钳制在 `0..180`),与 `restoreStart` 一起用于切换时刻判定。
 
 早退有一个**例外**:`wifi_curfew_weak_rssi < 0`(弱信号规则已开启)时不早退,每拍都交给 Kotlin 判一次。弱信号与就寝窗口无关,是独立的持续规则,窗口内由 Kotlin 自己跳过弱信号(不与守则抢动作),因此不能因为"白天且上一拍也不在窗口"就整拍跳过——否则弱信号检查会被这行早退吞掉,只有 WiFi 事件触发的旁路才能跑到它。未开启弱信号规则时(`wifi_curfew_weak_rssi >= 0`)白天依旧零 JNI 开销。
 
-弱信号的 RSSI **判定**不依赖执行通道:Kotlin 侧 `WifiCurfewRunner.currentRssi()` 先读 `WifiManager.connectionInfo.rssi`(`ACCESS_WIFI_STATE` 普通权限),仅在取不到(`null` / `-127` = `INVALID_RSSI`)时才退回 `cmd wifi status` 解析;因此无 Shizuku/root 时弱信号规则照常工作,只有"断开连接 / 关 WiFi"这个动作仍需通道。
+**判定与对账都下沉到纯逻辑层**:早退条件由 `campus_core_logic::wifi_curfew::should_invoke(active, reconcile_pending, weak_enabled)` 给出(即 `active || reconcile_pending || weak_enabled`),下一拍的 `CURFEW_RECONCILE_PENDING` 由 `campus_core_logic::wifi_curfew::reconcile_pending_after_result(active, reconcile_pending, restore_failed)` 给出(即 `active || (reconcile_pending && restore_failed)`),两者都是 `android/core-logic` 里的 `const fn`,可在 host 上直接单测,`run_wifi_curfew` 只负责取值与跨进程调用。
 
-弱信号断连前还会先确认**流量可用**:`WifiCurfewRunner.hasCellularFallback()` 用 `ConnectivityManager` 找同时具备 `TRANSPORT_CELLULAR` 与 `NET_CAPABILITY_INTERNET` 的网络(`ACCESS_NETWORK_STATE` 普通权限,与执行通道无关)。不可用时返回 `action="weak-no-cellular"`(`trace="no_cellular_internet"`)并保持 WiFi 不动——移动数据关闭或飞行模式下断网(断开连接或回落关 WiFi)会让设备彻底断网,比待在弱 WiFi 上更糟;因此弱信号规则不再产生"越执行越糟"的降级。
+**出窗恢复失败要保留对账标记**:Kotlin 返回的 JSON 里 `action == "restore-failed"`、缺少 `action` 字段、调用返回 `Err` 或任务本身 panic/取消时,一律视为 `restore_failed = true`,标记保持置位,**下一拍继续调用 Kotlin 重试恢复**,直到恢复成功(或进入下一个窗口)才回到白天静默态;`action` 为其它值即视为本拍成功。否则出窗那一刻的一次失败会让被禁用的网络配置永久停在「不自动连接」状态,而白天的早退逻辑又永远不会再叫醒 Kotlin。
 
-断连动作本身在 Kotlin 侧是 `blockWifi(netIdKey)`:先经 `currentSsidNetIds()` 取当前 SSID 的全部 netId(当前连接的 netId 加上 `cmd wifi list-networks` 中同 SSID 的其它 netId,兼容 Android 15+ 按安全模式拆出的多条配置),逐个调 `IWifiManager#disableNetwork` 把这些配置标记为「不自动连接」(只禁当前一条会被其余配置按 autojoin 秒连回),再调 `IWifiManager#disconnect` 断开当前连接(顺序不可反,否则系统按 autojoin 立刻连回同一 SSID),`disconnect` 失败才回落关 WiFi 硬件;配置本身始终保留,恢复时 `unblockWifi` 经 `enableSavedNetwork` 逐个连回,用户不必重输密码。这三个 `IWifiManager` 直调动作只经 Shizuku UserService,只有 root 时返回 `null` 并回落关 WiFi。
+弱信号的 RSSI **判定**不依赖执行通道:Kotlin 侧 `WifiCurfewRunner.currentRssi()` 先读 `WifiManager.connectionInfo.rssi`(`ACCESS_WIFI_STATE` 普通权限),仅在取不到(`null` / `-127` = `INVALID_RSSI`)时才退回 `cmd wifi status` 解析;因此无 Shizuku/root 时弱信号规则照常工作,只有"断开连接"这个动作仍需通道。
 
-弱信号断开时被标记为「不自动连接」的那条网络配置,在 RSSI 直接达标的分支也会被还原:Kotlin 侧先 `unblockWifi(KEY_WEAK_NET)` 重新启用它,确有还原动作才返回 `action="weak-probe"`,否则才返回"无动作"。用户若靠手动切到别的强信号网络才恢复,不这样做那条配置就永远回不来。同一执行器读 `cmd wifi status` 的 netId 用大小写不敏感正则 `Net(?:work)? ID:`,兼容 Android 14+ 的 `Net ID` 与更早的 `Network Id` 两种字段名。
+弱信号断连前还会先确认**流量可用**:`WifiCurfewRunner.hasCellularFallback()` 用 `ConnectivityManager` 找同时具备 `TRANSPORT_CELLULAR` 与 `NET_CAPABILITY_INTERNET` 的网络(`ACCESS_NETWORK_STATE` 普通权限,与执行通道无关)。不可用时返回 `action="weak-no-cellular"`(`trace="no_cellular_internet"`)并保持 WiFi 不动——移动数据关闭或飞行模式下断开连接会让设备彻底断网,比待在弱 WiFi 上更糟;因此弱信号规则不再产生"越执行越糟"的降级。
+
+断连动作本身在 Kotlin 侧是 `blockWifi(netIdKey)`(弱信号路径专用):先经 `currentSsidNetIds()` 取当前 SSID 的全部 netId(当前连接的 netId 加上 `cmd wifi list-networks` 中同 SSID 的其它 netId,兼容 Android 15+ 按安全模式拆出的多条配置),逐个调 `IWifiManager#disableNetwork` 把这些配置标记为「不自动连接」(只禁当前一条会被其余配置按 autojoin 秒连回),再调 `IWifiManager#disconnect` 断开当前连接(顺序不可反,否则系统按 autojoin 立刻连回同一 SSID);`disconnect` 失败时弱信号路径保持现状,不回落关 WiFi。配置本身始终保留,恢复时 `unblockWifi` 经 `enableSavedNetwork` 逐个连回,用户不必重输密码。就寝守则窗口内则改由 `disableBlockedNetworks` 批量禁用名单内 SSID、再 `disconnectWifi` 断开连接,同样不再回落关 WiFi 硬件。这三个 `IWifiManager` 直调动作优先经 Shizuku UserService,不可用时回落 root 的 `app_process` helper(`RootShellMain`),两条通道都不可用才返回 `null`。
+
+弱信号断开时被标记为「不自动连接」的那条网络配置,在 RSSI 直接达标的分支也会被还原:Kotlin 侧先 `unblockWifi(KEY_WEAK_NET, currentValidNetIds())` 重新启用它,确有还原动作才返回 `action="weak-probe"`,否则才返回"无动作"。用户若靠手动切到别的强信号网络才恢复,不这样做那条配置就永远回不来。同一执行器读 `cmd wifi status` 的 netId 用大小写不敏感正则 `Net(?:work)? ID:`,兼容 Android 14+ 的 `Net ID` 与更早的 `Network Id` 两种字段名。恢复路径还会按 `cmd wifi list-networks` 的可信列表清理已被用户删除的 netId 记录(`WifiCurfewPolicy.successfulNetworkListing` + `staleNetIds`),列表读不到时不清日志。
 
 ---
 
@@ -318,7 +323,7 @@ flowchart TD
 | `wifi_event_ms` | 最近一次 WiFi 事件时刻(去抖) |
 | `scheduled_login_day` / `scheduled_logout_day` | 定时动作当日已触发标记(`num_days_from_ce`) |
 
-进程级另有:`MONITOR_GENERATION`(启动代际,防 stop→start 竞速下旧循环误清新循环标志)、`RESTORE_SILENT_PASS`、`OUTBOUND_RESTORE_FAIL_COUNT`、`OUTBOUND_SWITCH_FAIL_COUNT`、`CURFEW_ACTIVE`、`WATCHER_FAILED`。
+进程级另有:`MONITOR_GENERATION`(启动代际,防 stop→start 竞速下旧循环误清新循环标志)、`RESTORE_SILENT_PASS`、`OUTBOUND_RESTORE_FAIL_COUNT`、`OUTBOUND_SWITCH_FAIL_COUNT`、`CURFEW_RECONCILE_PENDING`(出窗恢复对账标记,恢复失败则跨拍保留)、`WATCHER_FAILED`。
 
 ### CoreStatus(状态文件契约)
 
@@ -487,7 +492,7 @@ flowchart LR
 ```
 
 - **共享协议与纯函数**:本模块不复制登录协议与定时判定,统一复用 `campus-login`(桌面 crate,path 依赖)中的 `auth::protocol`、`config::schedule`、`config::night_switch`、`config::outbound_switch`、`config::scheduled_tick`、`config::wifi_curfew`、`campus::rules`。判定逻辑的双端一致性见 [desktop_backend_configuration](desktop-backend-configuration.md) 与 [desktop_backend_monitoring](desktop-backend-monitoring.md)。
-- **纯逻辑契约层**:`android/core-logic`(`campus-core-logic`)提供 `boot_plan`、`CoreStatus`、`core_is_alive`、`notification_stale`、`notify::running_text` 等无 JNI/无 tauri 的 host 可测逻辑,`Cargo.toml` 注释明确"独立 workspace:避免被上层 workspace 吸收"。
+- **纯逻辑契约层**:`android/core-logic`(`campus-core-logic`)提供 `boot_plan`、`CoreStatus`、`core_is_alive`、`notification_stale`、`notify::running_text`、`wifi_curfew::should_invoke` / `wifi_curfew::reconcile_pending_after_result` 等无 JNI/无 tauri 的 host 可测逻辑,`Cargo.toml` 注释明确"独立 workspace:避免被上层 workspace 吸收"。
 - **配置与状态持久化**:`CoreCtx::settings()` **每次读盘不做内存缓存**(配置由 UI 进程写,缓存会读到旧值);写走 `update_at_dir` 的 load→mutate→save 统一事务与跨进程锁。详见 [android_backend_tauri_state_storage](android-backend-tauri-state-storage.md)。
 - **命令面整体**:登录、自助服务、VPN、更新、账号等命令见 [android_backend_tauri_commands](android-backend-tauri-commands.md)。
 - **插件**:前台服务与设置页跳转的 Kotlin 侧实现见 [android_plugins_foreground_service](android-plugins-foreground-service.md);Keystore 加密见 [android_plugins_keystore](android-plugins-keystore.md);WiFi 绑定见 [android_plugins_network_bind](android-plugins-network-bind.md)。
@@ -503,4 +508,4 @@ flowchart LR
 3. **落盘成功才推进状态机**:夜间出站切换/还原的标记只在 `persist_settings` 返回 `Some` 后才认为切换态成立,落盘失败则下一拍重试整段(不产生"内存态已切、磁盘态未切"的分裂)。
 4. **连续失败上限是自愈出口**:出站还原连续失败 3 次即放弃自动还原并清标记,否则标记会永久压住巡检且每拍发起注定失败的登录。
 5. **通知文案去重按完整文案**:同状态码但失败原因变化也要更新,否则失败路径会把"在线"永久钉住;但文案相同即跳过(每拍重建是稳态功耗点)。
-6. **功耗优先的降级策略**:绑小核、就寝守则白天零 JNI(`CURFEW_ACTIVE` 门控;开启弱信号规则后白天每拍照常跨进程判一次,这是弱信号独立于窗口的必然代价)——所有省电手段都以"不改变正确性"为前提,WiFi 事件即时触发与三态护栏保证不漏判。
+6. **功耗优先的降级策略**:绑小核、就寝守则白天零 JNI(`CURFEW_RECONCILE_PENDING` 门控;开启弱信号规则后白天每拍照常跨进程判一次,这是弱信号独立于窗口的必然代价;出窗恢复失败时该标记保持置位,直到恢复成功才回到零 JNI)——所有省电手段都以"不改变正确性"为前提,WiFi 事件即时触发与三态护栏保证不漏判。

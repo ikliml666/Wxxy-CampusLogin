@@ -1,5 +1,67 @@
-### Rust 编译限制在 P 核：jobs 全局固定 8 并新增 affinity 包装脚本（2026-12-05，分支 feat/sess-session-6c8b875c-d965-486a-a277-30882583--cargo-pcore-jobs）
+### 安卓 WiFi 守则新增「立即执行」调试按钮（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
 
+**为什么**：真机验证断开→重连放行网络需要跳过就寝时段判定，此前只有不产生副作用的「试运行」，没有真实执行的界面入口。
+
+**前端交互**：`android/frontend/src/network/NetworkPanel.tsx` 在守则卡片底部新增「立即执行」按钮，复用既有 `ipc.testWifiCurfew(payload, true)`（force=true 跳过时段），执行后回填试运行状态并显示动作结果；执行中禁止重复点击。文案沿用已存在的 i18n key，无新增翻译。
+
+**验证**：安卓前端 `npx tsc --noEmit --incremental` exit 0、`npm test` 6 文件 68/68 通过；`pwsh android/build-apk.ps1` 构建签名 APK 成功（22.83 MB）。
+
+**真机验证（RMX3300 / Android 15 / root 通道，2026-12-06）**：
+
+- 起点：手动连到断开名单中的 `i-wxxy`（netId 6），点击「立即执行」后 `cmd wifi status` 显示自动切到放行网络的 `Realme GT 8 Pro`（netId 5，已连接、拿到 IP）；UI 回报 `{"action":"connect","channel":"root","currentSsid":"i-wxxy","target":"Realme GT 8 Pro","tried":["disableNetwork(6)=>ok","disconnect => ok"]}`（logcat `testCurfew 结果` 原样确认，完整 `tried` 即此两条；`currentSsid` 是断连前捕获的切换前快照），放行 chip 同步高亮。
+- 再次切回 `i-wxxy` 并点「立即执行」，自动切到第二个放行网络 `kiku-5G`，证明放行名单按 cursor 轮转、非固定第一个。
+- 上轮审核修复（多配置恢复）的真机证据：`dumpsys wifi` 显示第一次切换时 `i-wxxy` 被 `NETWORK_SELECTION_DISABLED_BY_WIFI_MANAGER` 永久禁用（断开名单生效），随后 `CMCC-2Psu_5G` / `CMCC-kiku_5G` / `DESKTOP-UQP0PUB 0967` / `H3CIE` / `REDMI K80 Ultra` / `Realme GT 8 Pro` / `kiku-5G` 逐条回到 `NETWORK_SELECTION_ENABLED`。说明：此次 `tried` 未出现 `switchRecover` 条目，是因为 `KEY_SWITCH_DISABLED`（disableOthers 的 WAL）此刻为空、`enableNetwork(id, true)` 未产生新的连带禁用，无需收回（WAL 幂等的预期行为）；「连带禁用已被及时收回」由上述系统配置逐条 ENABLED 的状态直接证实。全程 WiFi 开关保持开启，没有回落关整片 WiFi。测试结束时设备停在放行网络 `kiku-5G`，状态正常。
+
+### 双端 WiFi 就寝管控：分钟重连、自动连接禁用与崩溃恢复（2026-12-05，分支 fix/wifi-curfew-reconnect-restore）
+
+**为什么**：桌面端此前只枚举已保存 profile，不刷新附近网络；放行候选一旦连接失败就被记为本窗口永久失败，整夜不再尝试。快照又在 profile 改成手动之后才落盘，崩溃会留下无恢复依据的手动配置。安卓端此前先尝试放行网络，全部失败后可关闭整片 WiFi；切换失败目标永久抑制重试，且 `enableNetwork(netId, true)` 对其他已存网络的持久禁用没有及时收回。冷启动白天会跳过 Kotlin 恢复，出窗恢复失败后下一拍也会早退。
+
+**缺陷修复**：
+
+- Windows 在窗口内以 30 秒巡检拍为底座、每分钟执行一次真实 `WlanScan + WlanGetAvailableNetworkList`，只连接“当前可见 ∩ 已保存 ∩ 放行名单”的候选；失败目标只冷却 60 秒，下一分钟重新进入候选。扫描受位置权限拒绝时明确通知并持续重试，同时用不受扫描位置管控的 `WlanConnect(profile)` 按分钟尝试已保存放行网络；当前连接的是中立网络也不会绕过放行目标。
+- 断开名单中的已保存 profile 逐条取消自动连接：先同步持久化原连接模式，再改手动；保存失败绝不改系统。已有恢复快照也会幂等校正被用户或崩溃遗留的自动模式。出窗、关闭功能及重启后的首轮巡检都按快照恢复，每成功一条立即收缩磁盘记录，失败项持续保留重试。
+- 安卓只断开命中名单的当前连接，不再回落关闭整片 WiFi；放行候选按 60 秒节奏轮转重试，墙钟回拨不抑制重试。所有系统网络修改前先同步写恢复日志，连接确认后立即用 `disableOthers=false` 收回连带禁用，断开名单在窗口内保持禁用、出窗统一恢复。
+- 安卓冷启动首拍强制对账持久化网络状态；出窗 `restore-failed`、JNI/任务失败或异常返回都会保留跨拍重试标记，弱信号结果不再覆盖恢复失败。系统已删除的陈旧 netId 只有在成功读取 `list-networks` 后才从日志清除，避免无效 ID 让恢复永久失败；列表读取失败时绝不误清 WAL。Shizuku binder 异常后继续回落 root。
+- 前端新增 `restore-failed` 的可识别状态与英文提示，不再把恢复失败显示成未知动作。
+- 审核追加修复：同 SSID 多 netId 逐个尝试时，只有 `awaitSsid(target)` 确认连接后才从 WAL 移除目标，防止后续 `enableNetwork(true)` 把前一个已移出日志的配置永久禁用。损坏的非整数/负 netId 只清除无效日志项，不再让出窗恢复永久自锁；有效数字 ID 仍必须等系统列表读取成功才能按已删除处理。
+
+**验证**：新增测试先红后绿——Windows 缺少可见候选/分钟重试/WAL 函数时 `E0425`，安卓 `staleNetIds` / `invalidNetIds` 红测为 `Unresolved reference`；多 netId 的 `switch_target_leaves_wal_only_after_connection_confirmation` 修复前按源码顺序断言失败、移动 WAL 收缩到连接确认后通过。最终桌面 `cargo test`：lib 750 passed / 0 failed / 7 ignored，10 项依赖边界与其余集成断言通过；WiFi 专项 10 passed / 2 ignored。安卓 core host 25/25、Kotlin `WifiCurfewPolicyTest` 4/4、插件完整 `testDebugUnitTest` BUILD SUCCESSFUL；`cargo check --target aarch64-linux-android --all-targets` exit 0。双端 tsc 通过，安卓前端 68/68。本机真实 `WlanScan` 与 `WlanGetAvailableNetworkList` 均返回 5（位置权限拒绝），验证了可观察的失败原因，但没有伪称扫描成功；安卓系统 API 的断开→重连、放行轮转与连带禁用收回已在 RMX3300/Android 15 真机验收通过（见上文「安卓 WiFi 守则新增『立即执行』调试按钮」条目的真机验证记录）。
+
+### 依赖边界集成测试补 CRLF 行尾归一化：与 DTO 生成器同源缺陷（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：三个真机测试修复后 CI 的 `desktop-rust` 走到后续 `core_dependency_boundary` 步骤，暴露 3/10 用例失败（`desktop_shell_modules_are_feature_gated_in_lib_rs`、`platform_core_autostart_stays_outside_the_gui_feature`、`android_shared_surface_uses_feature_only_gating`），本机全过。根因与之前的 `config-dto.mjs` 同源：Windows runner 按 `core.autocrlf=true` 把源码 checkout 成 CRLF，测试用 `include_str!` 读入后拿含 `\n` 的多行字面量断言匹配，遇到 `\r\n` 失配。
+
+**缺陷修复**：`tauri-app/src-tauri/tests/core_dependency_boundary.rs` 新增 `lf(src)`（只把真实 `\r\n` 归一化为 `\n`），`manifest()` 与 4 处多行断言的 `include_str!`（lib.rs、platform/mod.rs、quality.rs、logger.rs）改走 `lf()`；断言原文与严格性不变。其余 5 处 `include_str!` 都是单行断言或按 `.lines()` 处理（`str::lines()` 自动剥 `\r`），无需改动。
+
+**验证**：CRLF 模拟（把 4 个源文件转 CRLF）与 LF 恢复后各跑 `cargo test --test core_dependency_boundary`，均 10 passed / 0 failed / 0 ignored；修复前 CI 3 failed 的三处断言在 CRLF 下变绿。
+
+### 桌面真机测试补齐环境守卫：CI runner 不再因缺少真实网卡/GBK 页假红（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：`quality` 新 run 47499614737 中 `desktop-rust` 的 `cargo test --lib` 743 passed / 3 failed / 6 ignored，三个失败都是本机通过、CI runner 假红的环境依赖测试，与 CRLF 修复无关：`真机当前出口双目标绑源探测` 在 `quality.rs:904` 的 `find(...).unwrap()` 上 panic（runner 无真实出口网卡）；`gbk_bytes_decode_to_expected_keyword` 在 `console_output.rs:92` 把 GBK 字节按英文 OEM 页解成乱码而非中文；`read_interface_metrics_smoke` 在 `metric.rs:82` 对虚拟网卡的空跃点表断言失败。
+
+**缺陷修复**：按 `e3e8494b`「只读真机测试进默认套件、环境不满足则显式跳过而非失败」的既有决策补齐缺失的守卫，产品代码零改动：
+
+- `network/quality.rs`：`current_outbound_v4()` / `get_adapters_cached()` / 出口网卡查找改 `let-else` 守卫，无真实出口即打印原因并返回；有出口时 `assert!(ok, "当前出口双目标绑源 HTTPS 均失败")` 原样保留。
+- `platform/console_output.rs`：按 `GetOEMCP()` 判断，仅 GBK 族页（936/54936）断言还原为「配置文件」，其他 OEM 页只验证解码非空；GBK 还原能力由既有 `charset_gbk_forces_code_page_936`（硬编码 936、与系统页无关）无条件覆盖。
+- `platform/metric.rs`：选择器由 `adapters.first()` 改为 `find(|a| !a.ip.is_empty())`（与 `ip_conflict.rs:77` 同口径，避免选到 Down/无 IP 网卡在本机也空转）；虚拟/未配置网卡的跃点表为空时打印原因并返回，非空时 `assert!(family ∈ {AF_INET, AF_INET6})` 原样保留。
+
+**独立审查后修正**：`console_output.rs` 非 GBK 分支原 `assert!(!decoded.is_empty())` 对非空输入恒真，改为 `assert_ne!(decoded, "配置文件")`，可证伪「函数忽略系统 OEM 页硬编码 936」的回归。`metric.rs` 的 `rows.is_empty()` 守卫不收回为严格断言——`metric.rs:24` 已文档化「GUID 无匹配行时返回空表」是合法返回，虚拟网卡空表不是产品缺陷；本机仍由筛 IP 后的非空分支严格执行 family 断言。
+
+**验证**：本机 `cargo test --lib -- --exact` 三测试 3 passed / 0 failed / 749 filtered out；全量 `cargo test --lib` 746 passed / 0 failed / 6 ignored，与历史基线一致。CI 上的三个 panic 点均被对应守卫覆盖。
+
+### CI 首次云端运行修复：CRLF 行尾归一化与纯文档提交跳过（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：推送到 GitHub 后 `quality` workflow 首次真实触发，`contract-and-frontend` job 的 Config DTO 自测失败——Windows runner 按 `core.autocrlf=true` 把源码与生成物 checkout 成 CRLF，而 `scripts/config-dto.mjs` 的 `docFor` 正则 `(.*)$` 遇到尾部 `\r` 失配，把 doc comment 读成空；`--check` 逐字节比较更把纯行尾差异误判为字段漂移，5 份 DTO 全部假红。本地 `core.autocrlf=input` 一直掩盖了这个缺陷。触发本次 run 的 `3ec37b38` 还是 CodeWiki 自动编译产物的纯文档提交，本来就不该跑全套测试。
+
+**缺陷修复**：
+
+- 新增 2 条红测试先复现 CI 失败：`CRLF 行尾下 doc comment 与 LF 解析一致` 与 `CRLF 行尾的生成物不得被 --check 误判为字段漂移`，修复前 11 条中 2 条红、修复后 11/11 绿；字段真漂移仍能让 `--check` exit 1，门禁未被放宽。
+- `config-dto.mjs` 在 `parseStruct`、`docFor` 与 `--check` 比较入口用 `toLf` 归一化行尾，生成物仍固定输出 LF，不归一化写入字节。CI 日志里的两个断言（`'' !== '用户名文档'`、`'' !== '验证总开关'`）对应的实际值已恢复。
+- `.github/workflows/quality.yml` 的 `push` 与 `pull_request` 均加 `paths-ignore`：`.codewiki/**`、`CodeWiki.md`、`changelogs/**` 与根级纯文档（AGENTS/README/LICENSE/THIRD-PARTY/dsh-git-worktree-issues），`workflow_dispatch` 仍可手动全量跑。脚本、workflow 自身、源码或 lock 文件变化都不在忽略列表，照常触发。
+
+**验证**：在仓库浅路径副本上把 672 个文本文件批量转成 CRLF 模拟 Windows runner checkout，四条门禁全部 exit 0（契约测试、DTO 测试 11/11、`--check` DTO、契约快照）；字段漂移红测 exit 1。PyYAML 解析 workflow 得 3 个 job 与两组 paths-ignore（各 8 条）。
+
+### Rust 编译限制在 P 核：jobs 全局固定 8 并新增 affinity 包装脚本（2026-12-05，分支 feat/sess-session-6c8b875c-d965-486a-a277-30882583--cargo-pcore-jobs）
 **为什么**：桌面 crate 的 `.cargo/config.toml` 原为 `jobs = -1`，即按逻辑处理器数启动 rustc。本机 i7-12800HX 是 8 P 核（16 线程）+ 8 E 核（8 线程）共 24 逻辑线程，cargo 默认起 24 个任务，其中 8 个落到 E 核；混合架构下 E 核成为整批编译的短板，线程数超过 P 核容量带来的调度与缓存压力反而拖慢编译。用户要求编译全部跑在 P 核，且不要因进程过多溢出到 E 核；随后明确要求把并行数进一步降至 8（等于 8 个 P 核物理核，每核 1 个任务），并设置为用户级全局生效，使本机所有 Rust 项目默认都受该上限约束。
 
 **改了什么**：
@@ -15,6 +77,39 @@
 - `cargo -Z unstable-options config get build.jobs` 在仓库根（无项目配置）与 `tauri-app/src-tauri` 下均输出 `build.jobs = 8`（需 nightly 通道覆盖变量读取）：前者证明用户级配置全局生效，后者证明项目级一致。
 - 包装脚本在 `tauri-app/src-tauri` 下输出「P核 16 线程 / 全部 24 线程，affinity=0xFFFF，jobs=8」；`pwsh scripts/cargo-pcore.ps1 check --lib` exit 0，输出 `Finished dev profile ...`；`cargo --version` 参数转发正确（exit 0）。
 - 20 crate 临时 workspace 实测：exit 0，采样到的 rustc affinity 全部为 `0xFFFF`（P 核），无 E 核任务；编译仅 0.50s，采样到的最大并发为 4，并行上限由全局 `build.jobs = 8` 与脚本 `jobs=8` 直接确认；独立审核先指出多 processor group 的掩码合并边界（本机不受影响），修复后重测以上数据。
+### 持续验证：GitHub Actions 补齐无头 core 与安卓交叉编译门禁（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：现有 `quality.yml` 只覆盖契约、DTO、双端前端与桌面 `cargo test`。P1/P2 新增的无 Tauri core 边界、安卓 feature 门控与项目内缓存收口没有 CI 门禁，回归只能靠人工发现；本机还真实踩过 MSVC 环境缺失、NDK `llvm-ar` 后缀错误与 worktree 长路径触发 260 字符上限。
+
+**架构改进**：
+
+- 新增 `desktop-rust` 的 `cargo build --no-default-features --bin campus-login-core` 与 `cargo test --test core_dependency_boundary` 两步，分别验证 core 真能脱离 Tauri 构建、静态断言与 `cargo tree` 命令断言不被绕过；`core_dependency_boundary.rs` 另加 thin main 守卫，拦住把 `#[cfg(test)]` 或 `mod app;` 写回 `main.rs` 造成 bin harness 重复跑整套用例的回归（本条由独立审核指出）。
+- 新增 `android-rust-cross` job：固定 NDK 27.0.12077973，按本机已验证的 Windows 布局设置 `AR=llvm-ar.exe`、clang/c++ 为 `.cmd` 包装；API 级别从默认 24 改为 29，与 `android/src-tauri/tauri.conf.json` 的 `minSdkVersion: 29` 对齐，避免 CI 假红（本条由独立审核指出）。`cargo check --target aarch64-linux-android --all-targets` 成为 P1/P2 安卓 feature 门控的回归门禁。
+- 所有 Rust job 先 dot-source `scripts/project-build-cache.ps1` 并调用 `Use-ProjectBuildCache` / `Use-ProjectMSVC`，与发布、APK 入口同源；`actions/cache` 缓存 `target-tmp` 下的 Cargo 产物与 registry，npm 缓存也落项目内，不在 runner 的 C 盘临时目录堆积。
+- 新增 `concurrency` 取消同一 ref 的旧运行，避免多次 push 互相占用额度。
+
+**验证**：PyYAML 解析 workflow 得 3 个 job（13/6/8 步），16 个 `run` 块全部通过 PowerShell 语法解析；契约与 DTO 4 条门禁本地 exit 0（DTO 9/9）。无头 core 构建与安卓 aarch64 交叉编译在本仓库浅路径副本上实测 exit 0（分别是 39.45s、32.03s，后者用 API 29）；`core_dependency_boundary` 含新增 thin main 守卫共 10 passed / 0 failed。隔离 worktree 143 字符路径仍触发 260 上限的 `LNK1104`，GitHub checkout 路径远短于该阈值，不构成 CI 风险。GitHub Actions 实际云端触发未验证（未推送远端）。
+
+### P1/P2 架构深化：同源 DTO、共享前端边界、巡检状态收口与无 Tauri core（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
+
+**为什么**：P0 已建立契约与持续验证基线，但双端配置/账号类型仍靠人工复制，前端纯规则与同构状态继续漂移，巡检会话状态散落，core 仍携带桌面 GUI 依赖，且保存失败与安卓新建账号存在真实契约缺陷。本次按垂直切片推进，不做大爆炸重写，也不恢复单实现 trait。
+
+**架构改进**：
+
+- 新增零依赖 `scripts/config-dto.mjs` 与 fixtures：分别以桌面 Rust `Config`、安卓 Rust `Settings` 和两端 `AccountResult` 为源生成 TypeScript DTO，`--check` 接入 CI；serde 默认值、迁移、完整 JSON 相等与 round-trip 锁定真实契约，保留平台字段差异。
+- 共享零平台依赖的 `checkWindow`、`cn`、日志 transport 与 `useAsyncLock` / `usePageIdle`；语义稳定的双端 `useConfigStore` 收敛为单一实现，各端 DTO、IPC、日志和主题适配经端内别名注入。原两端重复测试迁入共享测试并由双端各自执行，不是删测或放宽断言。
+- 巡检三个进程级会话静态迁入 `CheckSession`，原启动/停止/退出路径保持原子一次性；纯判定提取到 `check_decision.rs`，组合测试锁定刷新/退出行为。没有借清单强上大状态机。
+- `main.rs` 收敛为启动入口，helper 早退、RTSS、WebView2 环境变量与 runtime 顺序保持不变；bin 不再重复声明和运行整套 lib 测试。
+- `campus-login` 默认 `desktop-app` feature 隔离 Tauri/GUI，core bin 以 `--no-default-features` 构建时正常依赖树无 `tauri`，`tauri-build` 只作为 build-dependency；安卓 UI 进程仍走默认 feature并复用 `EventBus`/日志共享面（仅按 feature 门控，不按 `desktop` cfg）。自启凭据与计划任务适配拆分 `AppHandle` 和 core 路径，ProgramData 解析语义保持系统 API → 环境变量 → 固定路径。
+- 编译缓存全部收进仓库 `target-tmp`：新增 `scripts/project-build-cache.ps1` 统一设置 Cargo target/home、Gradle、npm 与编译 TEMP；`.cargo/config.toml` 的 `target-dir` 改为项目内相对路径，受控安卓入口同时显式导入 MSVC 环境。废弃「target 移出工作区规避 Low 完整性标签」旧决策——ACL 诊断证明当前工作区无该标签，真实失败是 MSVC 环境缺失与目标路径过长。
+- helper `set_metric` 编码/解码单点化并覆盖互逆与非法输入。
+
+**缺陷修复**：
+
+- 双端 `create_account` 成功只返回 `success: true`，不切账号、不把默认配置当当前配置应用；安卓 `AccountResult.config` 改强类型 `Settings` 并继续掩码密码/VPN 密文。真实浏览器验证账号列表 3→4 后当前账号仍为“主账号/24385214”。
+- `save_config` 结构化错误统一 `{ code, message }`；前端 API/store 立即解包，`success: false` 或 IPC 拒绝不再被当成保存成功清除 dirty，保留后端错误码与消息。
+
+**验证**：P0 契约 10/10、DTO 生成器 9/9 及两份 `--check` exit 0；桌面 25 文件 181/181、安卓 6 文件 68/68，双端 tsc 与生产构建通过；双端真实浏览器新建账号不覆盖当前配置。桌面 Rust 全量最终编辑后 746 passed / 0 failed / 6 ignored、bin 目标 0 测试，9 个集成套件全过，core 依赖边界 9/9；安卓 aarch64 `--all-targets` exit 0。隔离 worktree 路径达 143 字符，cc-rs/link.exe 在 260 字符上限处失败，验证在仓库内浅路径缓存副本上完成，最终缓存已移回 `target-tmp`；正式 checkout 路径短，不触发该上限。真机视觉、生物识别与 GitHub Actions 实际触发未验证。
 
 ### P0 跨端契约与持续验证基线：自动契约门禁、安卓解环与质量页、双端可信构建（2026-12-04，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 

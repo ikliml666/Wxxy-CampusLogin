@@ -10,21 +10,9 @@ use super::auto_auth::{try_auto_login_on_preparation, try_disconnect_reconnect};
 use super::campus_check::{adapter_campus_status, adapter_campus_message, check_campus_network};
 use super::portal_check::{PortalCheckResult, check_adapter_portal};
 
-/// IP 冲突自动修复的日期闸（num_days_from_ce）：同一天只自动改一次 MAC，
-/// 避免后台反复断网。
-static CONFLICT_FIX_DAY: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
-
-/// 连续多少拍「校园网检测未通过」才启动最小化+退出流程。
-///
-/// 存在的理由（2026-11-10）：单拍判定失败原本会立刻启动 60s 退出倒计时，而判定依赖
-/// 绑源 ICMP/TCP 探测。单发丢包、TUN 抢占、Portal 瞬时不可达、以及 Win11 关闭位置
-/// 服务后名称腿整体失效（只剩网关/Portal 两腿，见 `network/subnet.rs::
-/// warn_ssid_query_failed`），都会让一拍判错。误判的代价是用户被踢出应用。
-///
-/// 取 2 而非更大的值：退避会让失败后的下一拍拉长到 2 倍基础间隔（默认 120s），
-/// 阈值再大就等于让「真的离开校园网」的用户干等数分钟。2 拍 = 至少两次独立探测
-/// 结论一致才动手，足以滤掉瞬时抖动，又不至于让真实离开的响应变钝。
-pub(crate) const CAMPUS_FAIL_EXIT_THRESHOLD: u32 = 2;
+// 巡检判定与阈值统一定义在 `check_decision`（纯决策、可单测）；此处 re-export
+// 保持既有引用路径（`background_task`/`commands/background`/`auto_auth` 仍按旧路径用）。
+pub(crate) use super::check_decision::{CheckTrigger, CAMPUS_FAIL_EXIT_THRESHOLD};
 use crate::auth::failure_tracker::handle_portal_request_failure;
 use super::dynamic_interval::{portal_reset_window_open, CheckOutcome};
 use super::background_emit::{handle_status_change, emit_background_check_result, update_network_state, any_adapter_online, BackgroundCheckResult};
@@ -56,12 +44,11 @@ pub(crate) fn should_reset_logged_online(reachable: bool, any_online: bool, has_
 /// 若那一轮因校园网尚未恢复而登录失败，后续轮次又被静默期挡回去，用户会看到
 /// 「已还原但整段静默期都不再重试」。放行期由「离开静默期」自动终结，不跨日残留
 /// （进入检测时段即清除，当日 23:00 起的新静默期不会再被误放行）。
-static RESTORE_SILENT_PASS: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
-
 /// 请求「还原后在静默期内持续放行」（由出站还原收尾调用）。
-pub(crate) fn request_check_after_outbound_restore() {
-    RESTORE_SILENT_PASS.store(true, Ordering::Release);
+/// 标记存放在 AppState 的 `CheckSession` 里：跨模块只能经此语义接口写入，
+/// 不暴露可直写的原子量（原为本文件的模块静态）。
+pub(crate) fn request_check_after_outbound_restore(app_handle: &AppHandle) {
+    app_handle.state::<AppState>().check.arm_restore_silent_pass();
 }
 
 pub(crate) fn run_background_check_blocking(
@@ -115,11 +102,19 @@ pub(crate) fn run_background_check_blocking(
         return CheckOutcome::Skipped;
     }
     let campus_silent = config.campus_check_silent_at(now_weekday, now_min);
-    // 还原后静默期放行（持续到本轮静默期结束）：离开静默期即清除标记，放行期到此为止
-    let mut forced = RESTORE_SILENT_PASS.load(Ordering::Acquire);
-    if forced && !campus_silent {
-        RESTORE_SILENT_PASS.store(false, Ordering::Release);
-        forced = false;
+    // 静默期门控：判定（纯函数）与提交分离，状态都在 AppState.check（CheckSession）里。
+    let gate = super::check_decision::decide_silent_gate(
+        campus_silent,
+        trigger,
+        switch_active,
+        super::check_decision::SilentGateFlags {
+            restore_silent_pass: state.check.restore_silent_pass(),
+            silent_exit_pending: state.check.silent_exit_pending(),
+        },
+    );
+    // 还原放行标记：离开静默期当拍清除（放行期到此为止，不跨日残留）
+    if gate.clear_restore_pass {
+        state.check.clear_restore_silent_pass();
     }
     // 校园网检测静默期（检测时段外）：整体跳过本轮巡检。
     //
@@ -137,7 +132,7 @@ pub(crate) fn run_background_check_blocking(
     // 把校园网卡从设备级禁用里启用、DHCP 已就绪，此刻不判定就等于让用户等静默期结束才
     // 恢复登录——默认还原时刻 07:30 就在静默期内（检测时段 07:40 起），这条路径必被踩到。
     // 放行持续到静默期结束，让还原后的每一拍都能判定/自动登录，直到常规节奏接管。
-    if campus_silent && trigger.skips_silent() && !forced {
+    if gate.skip_whole_round {
         cancel_campus_exit(app_handle, state);
         state.network.update(|s| {
             s.current_ssid = None;
@@ -147,30 +142,28 @@ pub(crate) fn run_background_check_blocking(
             s.campus_fail_streak = 0;
         });
         // 记下「静默期结束后要补一拍只读检测」，离开静默期时由非静默分支消费
-        SILENT_EXIT_PENDING.store(true, Ordering::Release);
+        if gate.arm_silent_exit_pending {
+            state.check.arm_silent_exit_pending();
+        }
         crate::log_debug!("background", "校园网检测静默期，跳过本轮巡检（Portal 检测/自动登录/断连重连均不执行）");
         return CheckOutcome::Skipped;
     }
     // 静默期结束后的第一拍：用户要求补一次「只检测不登录」的状态刷新
-    let trigger = if trigger == CheckTrigger::Auto && !campus_silent
-        && SILENT_EXIT_PENDING.swap(false, Ordering::AcqRel)
-    {
+    if gate.consume_silent_exit_pending {
+        state.check.take_silent_exit_pending();
         crate::log_info!(
             "background",
             "校园网检测静默期结束，补一拍状态检测（只刷新校园网状态，不自动登录）"
         );
-        CheckTrigger::SilentExit
-    } else {
-        trigger
-    };
-    if campus_silent && forced {
+    }
+    if gate.forced {
         crate::log_debug!(
             "background",
             "夜间出站还原后静默期放行：照常执行本轮巡检（放行持续到静默期结束）"
         );
     }
     // 静默期内的手动/补检只刷新状态：不自动登录、不换 MAC、不启动退出流程
-    let status_only = !trigger.allows_login(campus_silent) || switch_active;
+    let status_only = gate.status_only;
     if status_only {
         crate::log_debug!(
             "background",
@@ -252,25 +245,31 @@ pub(crate) fn run_background_check_blocking(
         );
         // 如果配置的适配器均无IP（完全无网络），跳过退出，等待网络恢复
         let no_configured_ip = a1.is_none() && a2.is_none();
-        if no_configured_ip {
-            crate::log_info!("background", "配置的适配器均无IP地址，跳过校园网退出，等待网络恢复");
-        } else if !should_start_campus_exit(fail_streak, true) {
-            // 首次失败先观察一拍：单发探测丢包/TUN 抢占/Portal 瞬时不可达都会
-            // 造成单拍误判，直接退出会误踢用户。下一拍判定通过即清零，不再退出。
-            crate::log_info!(
-                "background",
-                "校园网检测未通过（连续 {}/{} 拍），暂不退出，等待下一拍复核",
-                fail_streak, CAMPUS_FAIL_EXIT_THRESHOLD
-            );
-        } else if status_only {
-            // 状态刷新不做退出决策：静默期内退出会把用户踢出应用，且此时并无登录资格
-            crate::log_info!(
-                "background",
-                "校园网检测未通过（连续 {fail_streak} 拍），状态刷新模式不触发退出流程"
-            );
-        } else {
-            // 连续多拍未通过：确认离开校园网，触发最小化+退出流程
-            start_campus_exit(app_handle, state);
+        // 处置优先级由纯函数固定（等网络恢复 > 再观察一拍 > 只刷状态 > 启动退出）
+        match super::check_decision::campus_exit_decision(no_configured_ip, fail_streak, status_only) {
+            super::check_decision::CampusExitDecision::WaitNetworkRecovery => {
+                crate::log_info!("background", "配置的适配器均无IP地址，跳过校园网退出，等待网络恢复");
+            }
+            super::check_decision::CampusExitDecision::ObserveAnotherRound => {
+                // 首次失败先观察一拍：单发探测丢包/TUN 抢占/Portal 瞬时不可达都会
+                // 造成单拍误判，直接退出会误踢用户。下一拍判定通过即清零，不再退出。
+                crate::log_info!(
+                    "background",
+                    "校园网检测未通过（连续 {}/{} 拍），暂不退出，等待下一拍复核",
+                    fail_streak, CAMPUS_FAIL_EXIT_THRESHOLD
+                );
+            }
+            super::check_decision::CampusExitDecision::StatusOnlySkip => {
+                // 状态刷新不做退出决策：静默期内退出会把用户踢出应用，且此时并无登录资格
+                crate::log_info!(
+                    "background",
+                    "校园网检测未通过（连续 {fail_streak} 拍），状态刷新模式不触发退出流程"
+                );
+            }
+            super::check_decision::CampusExitDecision::StartExit => {
+                // 连续多拍未通过：确认离开校园网，触发最小化+退出流程
+                start_campus_exit(app_handle, state);
+            }
         }
         crate::log_debug!("background", "后台检测周期完成(校园网检测未通过), 总耗时{}ms", t_total.elapsed().as_millis());
         return CheckOutcome::NotOnline;
@@ -535,15 +534,8 @@ pub(crate) fn run_background_check_blocking(
     // - 门户不可达但此前在线 → OnlineButPortalUnreachable（1 分钟快排查），
     //   并联动一次网络质量检测（确认是否仍连着互联网），5 分钟节流防重复
     let any_online = any_adapter_online(online, secondary_online);
-    let outcome = if reconnected {
-        CheckOutcome::Online
-    } else if reachable {
-        if any_online { CheckOutcome::Online } else { CheckOutcome::NotOnline }
-    } else if prev_online {
-        CheckOutcome::OnlineButPortalUnreachable
-    } else {
-        CheckOutcome::NotOnline
-    };
+    // 结局分类是纯函数（见 monitor/check_decision）：重连 > 可达 > 此前在线 > 离线
+    let outcome = super::check_decision::classify_outcome(reconnected, reachable, any_online, prev_online);
     if outcome == CheckOutcome::OnlineButPortalUnreachable {
         trigger_fast_quality_check(app_handle, state, &adapters, &config, cancel_token);
     }
@@ -560,7 +552,7 @@ pub(crate) fn run_background_check_blocking(
         if let Some(ad) = a1 {
             if crate::network::ip_conflict::is_ip_conflicted(&ad.ip) {
                 let today = chrono::Local::now().date_naive().num_days_from_ce();
-                if CONFLICT_FIX_DAY.swap(today, std::sync::atomic::Ordering::AcqRel) != today {
+                if state.check.try_claim_conflict_fix(today) {
                     crate::log_warn!(
                         "background",
                         "检测到IP冲突({})：同网段另一台主机占用该地址，自动重新获取IP",
@@ -687,43 +679,6 @@ fn trigger_fast_quality_check(
 pub async fn run_background_check(app_handle: &AppHandle, cancel_token: std::sync::Arc<tokio_util::sync::CancellationToken>) -> CheckOutcome {
     run_background_check_with(app_handle, cancel_token, CheckTrigger::Auto).await
 }
-
-/// 巡检触发来源：决定静默期门控与自动登录权限。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckTrigger {
-    /// 周期/事件触发的常规巡检：校园网检测静默期整体跳过（既有语义）
-    Auto,
-    /// 用户手动触发（界面「立即检测」）：静默期照常刷新状态，但不自动登录
-    Manual,
-    /// 静默期结束后的补检：只刷新校园网状态，不自动登录
-    SilentExit,
-}
-
-impl CheckTrigger {
-    /// 校园网检测静默期是否整体跳过本轮
-    pub(crate) fn skips_silent(self) -> bool {
-        self == Self::Auto
-    }
-
-    /// 本轮是否允许自动登录 / 断连重连 / 认证恢复换 MAC
-    pub(crate) fn allows_login(self, silent: bool) -> bool {
-        match self {
-            // Auto 走到这里时必非静默（静默期已整轮跳过）
-            Self::Auto => true,
-            // 静默期手动触发只刷新状态，不登录
-            Self::Manual => !silent,
-            Self::SilentExit => false,
-        }
-    }
-}
-
-/// 「静默期被跳过、结束后需补一拍只读检测」的待办标记。
-///
-/// 静默期内周期巡检整轮跳过，退避可能已拉长到 5 分钟；静默期一结束若不立即补拍，
-/// 用户要再等一个周期才看到校园网状态更新。补的这一拍只刷新状态、不自动登录，
-/// 避免静默期刚结束就抢先登录（登录时机仍由常规巡检与还原后补检决定）。
-static SILENT_EXIT_PENDING: std::sync::atomic::AtomicBool =
-    std::sync::atomic::AtomicBool::new(false);
 
 /// 静默期剩余毫秒（仅处于静默期时返回 Some），用于把下一拍巡检提前到开检时刻。
 ///

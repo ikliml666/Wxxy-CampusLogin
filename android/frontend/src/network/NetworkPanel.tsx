@@ -40,6 +40,7 @@ function curfewProbeActionLabel(
   switch (String(probe?.action ?? '')) {
     case 'would-connect':
       return t('network.wifiCurfewSwitchTo', { name: String(probe?.target ?? '') })
+    case 'would-disconnect':
     case 'would-wifi-off':
       return t('network.wifiCurfewWillOff')
     case 'would-restore':
@@ -531,6 +532,34 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
   // 守则当前状态：用一次「试运行」把真实判定拉回来（dryRun 不执行任何动作），
   // 卡片直接展示「现在连的是哪个、到点会做什么」，不再靠手动点测试按钮
   const [curfewProbe, setCurfewProbe] = useState<Record<string, unknown> | null>(null)
+  const [curfewTestRunning, setCurfewTestRunning] = useState(false)
+  const [curfewTestResult, setCurfewTestResult] = useState<Record<string, unknown> | null>(null)
+  const runCurfewNow = useCallback(async () => {
+    setCurfewTestRunning(true)
+    try {
+      const payload = JSON.stringify({
+        enabled: config.enableWifiCurfew,
+        excluded: config.wifiCurfewExcluded,
+        allowed: config.wifiCurfewAllowed,
+        restoreStart: config.nightRestoreMinutes,
+        prepareLead: config.nightPrepareMinutes,
+        weakRssi: config.wifiCurfewWeakRssi ?? 0,
+        channel: config.wifiCurfewChannel ?? 'auto',
+      })
+      const result = await ipc.testWifiCurfew(payload, true)
+      setCurfewTestResult(result)
+      useLogToastStore.getState().addToast(
+        t('network.wifiCurfewTestDone') + ': ' + String(result.action ?? JSON.stringify(result)),
+        'success'
+      )
+      // 执行完把试运行状态拉回来，currentSsid / action 立即刷新
+      setCurfewProbe(await ipc.testWifiCurfew(JSON.stringify({ ...JSON.parse(payload), dryRun: true }), false))
+    } catch (e) {
+      useLogToastStore.getState().addToast(t('network.wifiCurfewTestFailed'), 'error', extractErrorMessage(e))
+    } finally {
+      if (mountedRef.current) setCurfewTestRunning(false)
+    }
+  }, [ipc, t, config.enableWifiCurfew, config.wifiCurfewExcluded, config.wifiCurfewAllowed, config.nightRestoreMinutes, config.nightPrepareMinutes, config.wifiCurfewWeakRssi, config.wifiCurfewChannel])
   useEffect(() => {
     let disposed = false
     let cancelled = false
@@ -788,6 +817,26 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
                   : t('network.wifiCurfewNoWifi')}
               </span>
               <span className="shrink-0">{curfewProbeActionLabel(curfewProbe, t)}</span>
+            </div>
+
+            {/* 调试：立即执行一次守则，跳过时段判定，便于真机验证切换链路 */}
+            <div className="flex flex-col gap-2 rounded-xl bg-muted/40 px-4 py-2.5">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[11px] text-muted-foreground">{t('network.wifiCurfewTestHint')}</span>
+                <button
+                  type="button"
+                  disabled={curfewTestRunning}
+                  onClick={() => void runCurfewNow()}
+                  className="shrink-0 rounded-full bg-primary/15 px-3 py-1 text-[12px] font-medium text-primary transition-colors hover:bg-primary/25 disabled:opacity-50"
+                >
+                  {curfewTestRunning ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t('network.wifiCurfewTestRun')}
+                </button>
+              </div>
+              {curfewTestResult && (
+                <span className="text-[10px] text-muted-foreground/80 break-all">
+                  {t('network.wifiCurfewTestDone')}: {JSON.stringify(curfewTestResult)}
+                </span>
+              )}
             </div>
           </CardContent>
         </AnimatedCard>

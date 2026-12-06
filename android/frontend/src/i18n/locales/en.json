@@ -379,7 +379,7 @@
     "wifiCurfewCurrent": "Connected: {{name}}",
     "wifiCurfewNoWifi": "No WiFi connected",
     "wifiCurfewSwitchTo": "Will switch to \"{{name}}\"",
-    "wifiCurfewWillOff": "WiFi will be turned off",
+    "wifiCurfewWillOff": "Current WiFi will be disconnected",
     "wifiCurfewWillRestore": "Outside the window",
     "wifiCurfewAllowedDesc": "Preferred during the window; switching reuses the credential the system already saved",
     "wifiCurfewInOtherList": "In the other list",

@@ -43,6 +43,12 @@ source_files:
   - tauri-app/frontend/src/account/useAccount.ts
   - tauri-app/frontend/src/account/useOperatorBind.ts
   - tauri-app/frontend/src/account/validators.ts
+  - android/frontend/src/shared/mobileTabRegistry.ts
+  - shared/frontend/hooks/useAsyncLock.test.ts
+  - shared/frontend/hooks/useAsyncLock.ts
+  - shared/frontend/hooks/usePageIdle.test.ts
+  - shared/frontend/hooks/usePageIdle.ts
+  - tauri-app/frontend/src/account/AccountPanel.createAccount.test.tsx
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_shared_components.md

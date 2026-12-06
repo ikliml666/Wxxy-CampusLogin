@@ -12,6 +12,8 @@ $OutputEncoding = [System.Text.Encoding]::UTF8
 
 $root = $PSScriptRoot
 $frontendDir = Join-Path $root "frontend"
+. (Join-Path $root "..\scripts\project-build-cache.ps1")
+Use-ProjectBuildCache -Target android
 
 # 每次入口执行都 npm ci：只用 node_modules 是否存在判断会留下旧锁依赖（约 20s，可接受）
 Write-Host "==> 安装前端依赖 (npm ci)" -ForegroundColor Cyan

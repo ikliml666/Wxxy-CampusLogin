@@ -2,7 +2,6 @@
 // 用法：npx vite --config vite.mock.config.ts（见会话交付说明）
 // 原理：在基础配置上追加 transformIndexHtml 插件，把 /tauri-mock.js 以同步
 // <script> 注入 index.html 头部（先于 module 脚本执行），mock 住 __TAURI_INTERNALS__。
-import os from 'node:os'
 import path from 'node:path'
 import type { Plugin } from 'vite'
 import baseConfig from './vite.config'
@@ -26,9 +25,9 @@ const base = baseConfig as import('vite').UserConfig
 
 export default {
   ...base,
-  // cacheDir 外移：node_modules/.vite 下 esbuild 子进程写入全部 Access is denied
-  // （bash 同目录可写、Defender CFA 未启用，疑似杀软按目录/进程拦截），落到系统 TEMP 绕开。
-  cacheDir: path.join(os.tmpdir(), 'wxxy-vite-desktop'),
+  // 所有 Vite 缓存固定在项目 target-tmp 内，不写系统 TEMP。
+  cacheDir: path.resolve(__dirname, '../../target-tmp/vite/desktop'),
   plugins: [...(base.plugins ?? []), tauriMockInject],
-  server: { ...(base.server ?? {}), port: 5175 },
+  // 自动化测试文件的增量写入不应刷新正在人工复核的浏览器页面。
+  server: { ...(base.server ?? {}), port: 5175, hmr: false },
 }

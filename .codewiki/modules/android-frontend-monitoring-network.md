@@ -30,7 +30,7 @@ fsoft_page: android_frontend_monitoring_network.md
 本模块是 Android 前端中负责**网络状态监控**与 **DNS 优化**的部分，由监控逻辑 Hook、网络面板渲染层（`NetworkPanel` 与纯展示的 `AccessCard`）与一份后台巡检状态类型契约组成：
 
 - `useMonitor`（`android/frontend/src/monitor/useMonitor.ts`）：管理后台检查（定时校园网/在线状态巡检）与延迟测试的启停，处理配置持久化、运行时权限请求与前后台状态同步。
-- `NetworkPanel`（`android/frontend/src/network/NetworkPanel.tsx`）：网络面板渲染层，承载**执行通道权限卡**、**WiFi 就寝守则**（断开/放行名单、准备/切换/恢复三节点时刻、弱信号阈值与试运行）与**私人 DNS（DoT）**一键设置，是本模块 DNS 优化的唯一入口。
+- `NetworkPanel`（`android/frontend/src/network/NetworkPanel.tsx`）：网络面板渲染层，承载**执行通道权限卡**、**WiFi 就寝守则**（断开/放行名单、准备/切换/恢复三节点时刻、弱信号阈值、试运行与立即执行调试）与**私人 DNS（DoT）**一键设置，是本模块 DNS 优化的唯一入口。
 - `AccessCard`（`android/frontend/src/network/AccessCard.tsx`）：面板顶部的**统一权限卡**，集中展示 Shizuku / root 执行通道状态与系统设置（`WRITE_SECURE_SETTINGS`）写入能力，并提供通道模式选择、Shizuku 授权、复制 adb 授权命令与一键刷新；就寝守则与私人 DNS 两张功能卡不再各自引导授权。
 - `BackgroundStatus`（`android/frontend/src/monitor/types.ts`）：后端 `status_value` 展平后的巡检状态快照类型，含 `coreAlive` / `notificationStale` 等存活判定字段（见「核心职责」第 3 节）。
 
@@ -72,7 +72,7 @@ flowchart TB
         LAT["quality_cmds.rs<br/>start / stop_latency_test"]
         DNS["get_private_dns_status / set_private_dns"]
         AVOID["get_avoid_bad_wifi_status"]
-        CURFEW["test_wifi_curfew / test_wifi_switch / list_saved_wifi_networks"]
+        CURFEW["test_wifi_curfew / list_saved_wifi_networks"]
         CHAN["get_curfew_channel / request_curfew_permission"]
         CFG["save_config"]
     end
@@ -148,7 +148,8 @@ flowchart TB
 - **切换时刻展示**：今日切换节点（周五六 23:30 / 其余 23:00，即 1410 / 1380 分钟）直接按 `HH:MM` 拼出，**不再走 `formatRestoreTime`**——恢复上限 1379 会把 1380/1410 判越界并回落成默认 07:30。
 - **弱信号阈值**：开关关闭时写 `0`，开启时默认 `-80 dBm`，可选档 `-70 / -75 / -80 / -85 dBm`。
 - **执行通道**：`auto` 自动回落 / `adb` / `root`，选择入口在顶部 `AccessCard`（写回 `wifiCurfewChannel`）；`getCurfewChannel()` 返回的通道就绪度与自检串（`probe` 以 `exit=0` 开头视为通过）决定权限卡上的状态行是「已就绪」还是「无权限」，后者提供 `requestCurfewPermission()` 授权按钮（调用会挂到用户在授权框操作完）。
-- **调试入口**：`testWifiCurfew(payload, force)` 立即按当前配置跑一次守则（含 dry-run 变体），`testWifiSwitch(enable)` 直接开关 WiFi；结果经 `describeCurfewResult` 译成中文标题/详情后以 15s 长 toast 展示（临时调试面板，文案刻意不走 i18n）。
+- **试运行状态行**：卡片底部注脚展示「当前连的是哪个 SSID + 到点会做什么」，由挂载时（及相关配置变化时）以 `dryRun: true` 调一次 `testWifiCurfew(payload, false)` 的判定驱动，不执行任何动作；浏览器预览下由 `curfewMock.ts` 的 `mockCurfewProbe` 按当前配置返回同形状结果。`curfewProbeActionLabel` 把 `action` 译成短标签：`would-connect` → 切到目标网络（带 `target`）、`would-disconnect` / `would-wifi-off` → 将关闭 WiFi、`would-restore` → 将恢复，`would-keep` 与空值不显示（避免噪声）；`would-disconnect` 与旧名 `would-wifi-off` 并列处理，两个动作名映射到同一条文案。预览 mock 的判定顺序：未启用 → `would-restore`；当前 SSID 命中放行名单 → `would-keep`；放行名单非空 → `would-connect`（目标取首项）；当前 SSID 命中断开名单（含 `*` 通配）→ `would-disconnect`；其余 `would-keep`。探针失败时 `curfewProbe` 置 `null`，状态行回落「未连接 WiFi」文案。
+- **立即执行调试入口**：时序条与状态行下方是一块调试行，左侧提示 `network.wifiCurfewTestHint`、右侧「立即执行」按钮（`network.wifiCurfewTestRun`，执行中换 `Loader2` 转圈并禁用）。点击走 `runCurfewNow()`：把当前配置（`enableWifiCurfew` / `wifiCurfewExcluded` / `wifiCurfewAllowed` / `nightRestoreMinutes` / `nightPrepareMinutes` / `wifiCurfewWeakRssi` / `wifiCurfewChannel`）序列化成 payload，以 `testWifiCurfew(payload, true)` 的 `force = true` **跳过时段判定**真正执行一次守则，便于真机验证切换链路；执行成功后用 `network.wifiCurfewTestDone` 加 `action`（缺失时退化为整个结果 JSON）弹一条 success toast，并立刻用同一份 payload（补 `dryRun: true`、`force = false`）重跑一次试运行，把 `curfewProbe` 的 `currentSsid` / `action` 刷新到最新；失败走 `network.wifiCurfewTestFailed` 的 error toast（附 `extractErrorMessage`）。最后一次执行结果存于 `curfewTestResult`，以 `network.wifiCurfewTestDone` + 完整 JSON 的形式常驻在按钮下方，直至下次执行覆盖。
 - **名单选择器 `SavedNetworkPicker`**：选项来自 `listSavedWifiNetworks()` 读取的系统已保存网络（`SavedWifiNetwork[]`，`null` = 读取中），已选但系统里已不存在的条目保留在末尾并标记「未保存」，取消勾选即移除；匹配不区分大小写，与后端 `isBlocked` 同口径；断开与放行两份名单互斥，选中一方会从另一方移除。读取失败（含执行通道未就绪）时显示可重试的错误块，而不是误导性的空名单。
 - **兜底手输**：弹窗底部常驻一条手输 SSID 输入框 + 「添加」按钮（无论系统已保存网络是否读取成功都可见，输入为空时按钮置灰），回车或点击即把该 SSID 加入名单并清空输入框——没有 Shizuku / root 时读不到系统已保存网络，若不给这条兜底，这类用户会完全无法配置名单。手输条目与列表勾选走同一条 `toggle` 路径，因此同样受两份名单互斥约束、已在名单内的重复项被忽略。
 
@@ -166,6 +167,9 @@ flowchart TB
 | `avoidStatus` | `getAvoidBadWifiStatus()` 返回的系统设置写入能力（`granted` / `writable` / `channel` 等），`refreshAvoidStatus()` 在挂载与权限卡刷新时重取 |
 | `secureSettingsWritable` / `secureSettingsChannel` | 由 `avoidStatus` 优先、`dotStatus` 回退派生的写入能力与通道，作为 props 传给 `AccessCard` |
 | `adbCopied` / `curfewRequesting` | 复制 adb 引导命令的短暂反馈与 Shizuku 授权等待态，同样下发给 `AccessCard` |
+| `curfewProbe` | 挂载时 dry-run 探针返回的判定（`action` / `channel` / `currentSsid` / `target`），驱动卡片底部「当前 SSID + 到点会做什么」注脚与名单 chip 描边 |
+| `curfewTestRunning` / `curfewTestResult` | 「立即执行」按钮的进行中标志（按钮转圈并禁用）与最近一次 `force = true` 执行返回的原始结果 JSON；`runCurfewNow()` 负责执行并在成功后立刻重跑 dry-run 刷新 `curfewProbe` |
+| `isBrowserPreview` / `mockCurfewProbe` / `mockSavedNetworks`（`curfewMock.ts`） | 浏览器预览（无 `__TAURI_INTERNALS__` 且 `DEV`）下的替身：按当前配置产出与后端同形状的探针判定与已保存网络名单，`would-disconnect` 即「命中断开名单且无放行目标」的预览结果 |
 
 私人 DNS 预置的两家 DoT 服务：
 

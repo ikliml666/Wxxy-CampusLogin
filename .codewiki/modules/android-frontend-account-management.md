@@ -20,6 +20,14 @@ source_files:
   - android/frontend/src/account/index.ts
   - android/frontend/src/account/types.ts
   - android/frontend/src/account/useAccount.ts
+  - android/frontend/src/account/AccountPanel.createAccount.test.tsx
+  - shared/frontend/lib/campus.ts
+  - shared/frontend/lib/checkWindow.test.ts
+  - shared/frontend/lib/checkWindow.ts
+  - shared/frontend/lib/commandResult.test.ts
+  - shared/frontend/lib/commandResult.ts
+  - shared/frontend/lib/utils.test.ts
+  - shared/frontend/lib/utils.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_account_management.md

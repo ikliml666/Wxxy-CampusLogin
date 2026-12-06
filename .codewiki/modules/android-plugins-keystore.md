@@ -4,6 +4,8 @@ type: module
 source_files:
   - android/plugins/keystore/android/src/main/java/com/campuslogin/plugin/keystore/KeystorePlugin.kt
   - android/plugins/keystore/src/lib.rs
+  - android/build-apk.template.ps1
+  - android/build-frontend.ps1
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_plugins_keystore.md

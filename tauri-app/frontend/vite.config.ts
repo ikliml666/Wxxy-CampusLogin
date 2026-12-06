@@ -1,15 +1,24 @@
 import path from 'path'
-import { defineConfig } from 'vite'
+import { defineConfig, searchForWorkspaceRoot } from 'vite'
 import react from '@vitejs/plugin-react'
 
 const host = process.env.TAURI_DEV_HOST
+// 共享原语单点目录（仓库根 shared/frontend）：两端同构实现只在这里维护
+const sharedDir = path.resolve(__dirname, '../../shared/frontend')
 
 export default defineConfig({
   plugins: [react()],
   resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
-    },
+    alias: [
+      { find: '@', replacement: path.resolve(__dirname, './src') },
+      { find: '@shared', replacement: sharedDir },
+      // 共享文件在仓库根，裸导入显式指向本端依赖；Zustand/i18next
+      // 必须命中 ESM 文件，目录映射会退到无 create 命名导出的 CJS。
+      { find: 'clsx', replacement: path.resolve(__dirname, 'node_modules/clsx') },
+      { find: 'tailwind-merge', replacement: path.resolve(__dirname, 'node_modules/tailwind-merge') },
+      { find: /^zustand$/, replacement: path.resolve(__dirname, 'node_modules/zustand/esm/index.mjs') },
+      { find: /^i18next$/, replacement: path.resolve(__dirname, 'node_modules/i18next/dist/esm/i18next.js') },
+    ],
   },
   base: './',
   clearScreen: false,
@@ -17,6 +26,11 @@ export default defineConfig({
     port: 5173,
     strictPort: true,
     host: host || false,
+    // 显式放行仓库根共享目录：两端 lockfile 在各自 frontend 下，
+    // Vite 默认 workspace root 会停在 frontend，dev 读共享目录否则 403
+    fs: {
+      allow: [searchForWorkspaceRoot(process.cwd()), sharedDir],
+    },
     hmr: host ? {
       protocol: 'ws',
       host,

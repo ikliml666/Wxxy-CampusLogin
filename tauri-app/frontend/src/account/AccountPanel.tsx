@@ -178,9 +178,9 @@ export const AccountPanel = memo(function AccountPanel({
           addToast(t('account.saveFailed'), 'error', result.message || t('common.unknownError'))
           return false
         }
-        const store = useConfigStore.getState()
-        if (result?.config) store.updateConfig(result.config)
-        if (result?.activeAccount !== undefined) store.setActiveAccount(result.activeAccount)
+        // 新建档案不改主配置、不切换激活账号：只刷新列表。
+        // 曾把返回的 config/activeAccount 落地，导致当前配置被清成默认值并落盘
+        // （2026-12 数据丢失缺陷）；create_account 现只回传"档案已创建"。
         addToast(t('account.saveSuccess'), 'success')
         await refreshAccounts()
         if (mountedRef.current) setLoginInfoMode(null)

@@ -5,6 +5,13 @@ source_files:
   - android/frontend/src/account/LoginInfoDialog.tsx
   - android/frontend/src/account/validators.ts
   - android/frontend/src/account/operatorChip.ts
+  - shared/frontend/lib/campus.ts
+  - shared/frontend/lib/checkWindow.test.ts
+  - shared/frontend/lib/checkWindow.ts
+  - shared/frontend/lib/commandResult.test.ts
+  - shared/frontend/lib/commandResult.ts
+  - shared/frontend/lib/utils.test.ts
+  - shared/frontend/lib/utils.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_account_management/android_frontend_account_management_login_dialog.md

@@ -13,6 +13,7 @@ source_files:
   - android/src-tauri/src/face_model_cmds.rs
   - android/src-tauri/src/quality_cmds.rs
   - android/src-tauri/src/core_bridge_cmds.rs
+  - android/src-tauri/src/command_error.rs
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_backend_tauri/android_backend_tauri_commands.md

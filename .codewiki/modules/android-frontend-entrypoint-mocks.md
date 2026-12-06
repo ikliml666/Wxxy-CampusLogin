@@ -6,6 +6,7 @@ source_files:
   - android/frontend/tauri-mock.js
   - android/frontend/src/App.tsx
   - android/frontend/src/vite-env.d.ts
+  - android/frontend/src/mobileTabs.test.tsx
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_entrypoint_mocks.md

@@ -11,6 +11,7 @@ nav:
   - 桌面端前端构建配置: build_deployment_configuration/build_deployment_configuration_desktop_build.md
   - Android 构建配置（build_deployment_configuration_android_build）: build_deployment_configuration/build_deployment_configuration_android_build.md
   - Android 插件构建配置: build_deployment_configuration/build_deployment_configuration_android_plugins.md
+  - cargo 编译工具链（P 核约束）: build_deployment_configuration/build_deployment_configuration_cargo_tooling.md
 - 桌面端账号管理模块（desktop_frontend_account_management）: desktop_frontend_account_management.md
 - 桌面端前端认证模块（desktop_frontend_auth）: desktop_frontend_auth.md
 - 桌面端共享 UI 组件库（desktop_frontend_shared_ui_components）: desktop_frontend_shared_ui_components.md

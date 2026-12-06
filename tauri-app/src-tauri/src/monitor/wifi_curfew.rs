@@ -11,9 +11,9 @@
 //!
 //! 断开的判据与 manual 化一致，都是 `ssid_blocked`（命中断开名单且不在放行
 //! 名单）——只看「不在放行名单」就断会误伤一切未入名单的网络（2026-11-19
-//! 修复：名单为空时用户连着的热点被每拍踢一次）。切换到放行网络附带失败
-//! 抑制：`netsh wlan connect` 对不可达目标同样会断开当前连接去尝试，每个
-//! 候选本窗口只试一次，全部失败即停，连上放行网络或出窗自动重置。
+//! 修复：名单为空时用户连着的热点被每拍踢一次）。窗口内每分钟刷新附近
+//! 网络，只对「已保存且当前可见」的放行网络发起连接；失败候选冷却一分钟
+//! 后重新进入轮转，不会因一次失败整夜停摆。
 //!
 //! 位置服务关闭的机器上 `netsh wlan connect` 被位置隐私管控整条拦截（见
 //! [connect_profile] 注释），切换改走 Win32 WlanConnect 直调——profile 模式
@@ -23,8 +23,8 @@
 //! 快照存在配置里（`wifiCurfewProfileRestore`）：程序退出/重启后仍能还原，
 //! 与夜切的跃点快照同一模式（只记本功能亲手改过的 SSID，不按当前状态推断）。
 
-use chrono::Datelike;
 use crate::config::Config;
+use chrono::Datelike;
 use tauri::{AppHandle, Manager};
 
 /// 本功能亲手改过连接模式的 profile 及改动前的模式。
@@ -57,10 +57,38 @@ fn snapshot_json(entries: &[ProfileSnapshot]) -> String {
     serde_json::to_string(entries).unwrap_or_default()
 }
 
+/// 先持久化原连接模式，再改系统 profile。顺序反过来时，进程在两次操作之间
+/// 退出会留下没有恢复依据的手动配置。系统修改失败则回滚日志，避免下拍误以为
+/// 已经改成手动而跳过。
+fn disable_profile_with_journal<P, M>(
+    snapshot: &mut Vec<ProfileSnapshot>,
+    entry: ProfileSnapshot,
+    mut persist: P,
+    mutate: M,
+) -> Result<(), String>
+where
+    P: FnMut(&[ProfileSnapshot]) -> Result<(), String>,
+    M: FnOnce() -> Result<(), String>,
+{
+    snapshot.push(entry);
+    if let Err(e) = persist(snapshot) {
+        snapshot.pop();
+        return Err(e);
+    }
+    if let Err(e) = mutate() {
+        snapshot.pop();
+        persist(snapshot).map_err(|persist_err| format!("{e}；快照回滚也失败: {persist_err}"))?;
+        return Err(e);
+    }
+    Ok(())
+}
+
 /// 解码并合并 netsh 的 stdout/stderr，给失败信息用
 fn netsh_detail(output: &std::process::Output) -> String {
     let mut text = crate::platform::console_output::decode_console_bytes(&output.stdout);
-    text.push_str(&crate::platform::console_output::decode_console_bytes(&output.stderr));
+    text.push_str(&crate::platform::console_output::decode_console_bytes(
+        &output.stderr,
+    ));
     text.trim().to_string()
 }
 
@@ -117,7 +145,9 @@ fn read_connection_mode(ssid: &str) -> Result<Option<String>, String> {
         } else {
             continue;
         };
-        let Some(colon) = rest.find(':') else { continue };
+        let Some(colon) = rest.find(':') else {
+            continue;
+        };
         let value = rest[colon + 1..].trim().to_lowercase();
         if value.contains("auto") || value.contains("自动") {
             return Ok(Some("auto".to_string()));
@@ -185,8 +215,8 @@ fn connect_profile_via_netsh(ssid: &str) -> Result<(), String> {
 fn connect_profile_via_api(ssid: &str) -> Result<(), String> {
     use windows::core::PCWSTR;
     use windows::Win32::NetworkManagement::WiFi::{
-        WlanCloseHandle, WlanConnect, WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle,
-        WLAN_CONNECTION_PARAMETERS, dot11_BSS_type_any, wlan_connection_mode_profile,
+        dot11_BSS_type_any, wlan_connection_mode_profile, WlanCloseHandle, WlanConnect,
+        WlanEnumInterfaces, WlanFreeMemory, WlanOpenHandle, WLAN_CONNECTION_PARAMETERS,
         WLAN_INTERFACE_INFO_LIST,
     };
 
@@ -232,6 +262,69 @@ fn connect_profile_via_api(ssid: &str) -> Result<(), String> {
     }
 }
 
+/// 主动刷新并读取当前可见的 SSID。WlanScan 是异步的，给驱动一个短暂窗口
+/// 后再取列表；本函数只运行在线程池里，不阻塞 UI。
+fn scan_available_ssids() -> Result<Vec<String>, String> {
+    use windows::Win32::NetworkManagement::WiFi::{
+        WlanCloseHandle, WlanEnumInterfaces, WlanFreeMemory, WlanGetAvailableNetworkList,
+        WlanOpenHandle, WlanScan, WLAN_AVAILABLE_NETWORK_LIST, WLAN_INTERFACE_INFO_LIST,
+    };
+
+    unsafe {
+        let mut negotiated: u32 = 0;
+        let mut handle = windows::Win32::Foundation::HANDLE::default();
+        let rc = WlanOpenHandle(2, None, &mut negotiated, &mut handle);
+        if rc != 0 {
+            return Err(format!("WlanOpenHandle: {rc}"));
+        }
+        let mut interfaces: *mut WLAN_INTERFACE_INFO_LIST = std::ptr::null_mut();
+        let mut available: *mut WLAN_AVAILABLE_NETWORK_LIST = std::ptr::null_mut();
+        let outcome = (|| {
+            let rc = WlanEnumInterfaces(handle, None, &mut interfaces);
+            if rc != 0 {
+                return Err(format!("WlanEnumInterfaces: {rc}"));
+            }
+            if (*interfaces).dwNumberOfItems == 0 {
+                return Err("没有无线接口".to_string());
+            }
+            let guid = (*interfaces).InterfaceInfo[0].InterfaceGuid;
+            let scan_rc = WlanScan(handle, &guid, None, None, None);
+            if scan_rc != 0 {
+                return Err(format!("WlanScan: {scan_rc}"));
+            }
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            let list_rc = WlanGetAvailableNetworkList(handle, &guid, 0, None, &mut available);
+            if list_rc != 0 {
+                return Err(format!("WlanGetAvailableNetworkList: {list_rc}"));
+            }
+            let count = (*available).dwNumberOfItems as usize;
+            let networks = std::slice::from_raw_parts((*available).Network.as_ptr(), count);
+            let mut seen = std::collections::HashSet::new();
+            let mut ssids = Vec::new();
+            for network in networks {
+                let len =
+                    (network.dot11Ssid.uSSIDLength as usize).min(network.dot11Ssid.ucSSID.len());
+                if len == 0 {
+                    continue;
+                }
+                let ssid = String::from_utf8_lossy(&network.dot11Ssid.ucSSID[..len]).into_owned();
+                if seen.insert(ssid.to_lowercase()) {
+                    ssids.push(ssid);
+                }
+            }
+            Ok(ssids)
+        })();
+        if !available.is_null() {
+            WlanFreeMemory(available.cast());
+        }
+        if !interfaces.is_null() {
+            WlanFreeMemory(interfaces.cast());
+        }
+        WlanCloseHandle(handle, None);
+        outcome
+    }
+}
+
 /// 就寝守则的用户可见告警去重标记（num_days_from_ce；i32::MIN = 从未提醒）：
 /// 全候选失败静默期每日一次提醒。此前静默期只有 debug 日志，放行网络连不上
 /// （热点改名/不在范围/profile 失效）整夜无感，用户次日只看到"夜间没切过去"
@@ -242,83 +335,91 @@ static CURFEW_ALL_FAILED_WARN_DAY: std::sync::atomic::AtomicI32 =
 /// 每天至多一次的就寝守则提醒（swap 当日去重，跨天自动重置）。
 fn notify_curfew_issue_once_per_day(app_handle: &AppHandle, title: &str, body: &str) {
     let today = chrono::Local::now().num_days_from_ce();
-    if CURFEW_ALL_FAILED_WARN_DAY
-        .swap(today, std::sync::atomic::Ordering::AcqRel)
-        == today
-    {
+    if CURFEW_ALL_FAILED_WARN_DAY.swap(today, std::sync::atomic::Ordering::AcqRel) == today {
         return;
     }
     crate::infra::notification::emit_notification(app_handle, title, body, "mascot-alert");
 }
 
-/// 断开后切到放行名单时的候选轮转下标。
-///
-/// `netsh wlan connect` 只是"请求已提交"，真正连上要几秒——若每拍都死磕
-/// 同一个连不上的网络（信号弱/密码错），名单里的第二个就永远轮不到。
-/// 每拍前进一格，窗口结束时归零。
+const CONNECT_RETRY_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
+type FailedAttempt = (String, std::time::Instant);
+
+/// 放行目标按名单顺序轮转；每次请求只冷却一分钟，不再整窗永久失败。
 static CONNECT_CURSOR: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+static CONNECT_FAILED: std::sync::Mutex<Vec<FailedAttempt>> = std::sync::Mutex::new(Vec::new());
+static CONNECT_PENDING: std::sync::Mutex<Option<FailedAttempt>> = std::sync::Mutex::new(None);
+static NEXT_REFRESH: std::sync::Mutex<Option<std::time::Instant>> = std::sync::Mutex::new(None);
 
-/// 本窗口内切换失败过的放行网络（SSID 小写）。连不上的目标（不在范围内/
-/// 凭据失效）同样会让系统断开当前连接去尝试，失败后才重连回来——不记失败
-/// 的话每拍重试一次等于每拍把用户正在用的网络踢一次。连上放行网络（目标
-/// 达成）与出窗时清空，用户中途把路由器开机后仍有机会重新尝试。
-static CONNECT_FAILED: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
-
-/// 上一拍发出连接请求的候选：本拍开头若仍未连上放行网络，即判定它失败
-/// 并记入 [CONNECT_FAILED]。
-static CONNECT_PENDING: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
-
-/// 从候选里剔除本窗口已失败的网络（失败记录按 to_lowercase 存储与比对，
-/// Unicode 折叠一致，非 ASCII 的 SSID 也能正确剔除）
-fn filter_failed(candidates: Vec<String>, failed: &[String]) -> Vec<String> {
+/// 只抑制最近一分钟内失败的目标；到期后重新可见、可连接。
+fn filter_failed_at(
+    candidates: Vec<String>,
+    failed: &[FailedAttempt],
+    now: std::time::Instant,
+) -> Vec<String> {
     candidates
         .into_iter()
-        .filter(|c| !failed.contains(&c.to_lowercase()))
+        .filter(|candidate| {
+            let lower = candidate.to_lowercase();
+            !failed.iter().any(|(ssid, attempted_at)| {
+                ssid == &lower
+                    && now
+                        .checked_duration_since(*attempted_at)
+                        .is_some_and(|age| age < CONNECT_RETRY_INTERVAL)
+            })
+        })
         .collect()
 }
 
-fn connect_failed_snapshot() -> Vec<String> {
+fn connect_failed_snapshot() -> Vec<FailedAttempt> {
     CONNECT_FAILED
         .lock()
         .map(|s| s.clone())
         .unwrap_or_else(|e| e.into_inner().clone())
 }
 
-/// 计入失败候选（小写存储去重）。锁中毒时沿用仓库惯例 recover 毒锁而不是
-/// 静默跳过——抑制状态丢失会让失败候选重新进入每拍重试，等于抑制失效
-fn push_failed(ssid: &str) {
+fn push_failed_at(ssid: &str, attempted_at: std::time::Instant) {
     let lower = ssid.to_lowercase();
     let mut failed = CONNECT_FAILED.lock().unwrap_or_else(|e| e.into_inner());
-    if !failed.contains(&lower) {
-        failed.push(lower);
-    }
+    failed.retain(|(failed_ssid, _)| failed_ssid != &lower);
+    failed.push((lower, attempted_at));
 }
 
-fn set_pending(ssid: &str) {
-    *CONNECT_PENDING.lock().unwrap_or_else(|e| e.into_inner()) = Some(ssid.to_string());
+fn set_pending(ssid: &str, attempted_at: std::time::Instant) {
+    *CONNECT_PENDING.lock().unwrap_or_else(|e| e.into_inner()) =
+        Some((ssid.to_string(), attempted_at));
 }
 
-/// 命令本身报错：直接计入失败并清掉对应 pending
-fn mark_failed(ssid: &str) {
-    push_failed(ssid);
+fn mark_failed(ssid: &str, attempted_at: std::time::Instant) {
+    push_failed_at(ssid, attempted_at);
     let mut pending = CONNECT_PENDING.lock().unwrap_or_else(|e| e.into_inner());
-    if pending.as_deref() == Some(ssid) {
+    if pending
+        .as_ref()
+        .is_some_and(|(pending_ssid, _)| pending_ssid == ssid)
+    {
         *pending = None;
     }
 }
 
-/// 上一拍发过连接请求：本拍没连上放行网络即失败，本窗口不再试它
 fn take_pending_and_mark_failed() {
     let pending = CONNECT_PENDING
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .take();
-    if let Some(ssid) = pending {
-        push_failed(&ssid);
+    if let Some((ssid, attempted_at)) = pending {
+        push_failed_at(&ssid, attempted_at);
     }
 }
 
-/// 连上放行网络或出窗：轮转下标、失败记录、待确认候选全部归零
+/// 30 秒的调度拍只在到期那一拍扫描和发起连接，确保每分钟最多一次。
+fn refresh_due(now: std::time::Instant) -> bool {
+    let mut next = NEXT_REFRESH.lock().unwrap_or_else(|e| e.into_inner());
+    if next.is_some_and(|deadline| now < deadline) {
+        return false;
+    }
+    *next = Some(now + CONNECT_RETRY_INTERVAL);
+    true
+}
+
 fn reset_connect_state() {
     *CONNECT_CURSOR.lock().unwrap_or_else(|e| e.into_inner()) = 0;
     CONNECT_FAILED
@@ -326,6 +427,7 @@ fn reset_connect_state() {
         .unwrap_or_else(|e| e.into_inner())
         .clear();
     *CONNECT_PENDING.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    *NEXT_REFRESH.lock().unwrap_or_else(|e| e.into_inner()) = None;
 }
 
 /// 放行名单里那些「系统已保存、可以直接连」的候选，保持名单顺序。
@@ -335,6 +437,22 @@ fn connect_candidates(saved: &[String], allowed: &[String]) -> Vec<String> {
         .filter(|a| a.as_str() != "*")
         .filter(|a| saved.iter().any(|s| s.eq_ignore_ascii_case(a)))
         .cloned()
+        .collect()
+}
+
+/// 已保存不代表热点此刻在附近；只对本轮扫描实际可见的候选调用 WlanConnect。
+fn visible_connect_candidates(
+    saved: &[String],
+    allowed: &[String],
+    visible: &[String],
+) -> Vec<String> {
+    connect_candidates(saved, allowed)
+        .into_iter()
+        .filter(|candidate| {
+            visible
+                .iter()
+                .any(|ssid| ssid.eq_ignore_ascii_case(candidate))
+        })
         .collect()
 }
 
@@ -352,7 +470,7 @@ fn disconnect_current() -> Result<(), String> {
 
 /// 单拍执行。`now_minutes`/`weekday` 由调用方按本地时间给出（与夜切同一份换算）。
 ///
-/// 阻塞调用（每次最多 4 个 netsh 子进程），调用方须走阻塞线程池。
+/// 阻塞调用（netsh 子进程与 WLAN 扫描），调用方须走阻塞线程池。
 pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: u32) {
     let in_window = crate::config::wifi_curfew::in_curfew_window(
         weekday,
@@ -396,7 +514,6 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
             return;
         }
     };
-    let mut changed = false;
     for ssid in &profiles {
         if !crate::config::wifi_curfew::ssid_blocked(
             &config.wifi_curfew_excluded,
@@ -406,34 +523,48 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
             continue;
         }
         if snapshot.iter().any(|entry| &entry.ssid == ssid) {
+            // 已有日志不等于系统仍是手动：上次可能在「写日志 → 改 profile」之间
+            // 崩溃，用户也可能在窗口内改回自动。已有日志时只需幂等校正，不改原模式。
+            match read_connection_mode(ssid) {
+                Ok(Some(mode)) if mode == "manual" => {}
+                Ok(Some(_)) => {
+                    if let Err(e) = set_connection_mode(ssid, "manual") {
+                        crate::log_warn!("wifi_curfew", "校正 {ssid} 为手动连接失败: {e}");
+                    }
+                }
+                Ok(None) => crate::log_warn!("wifi_curfew", "读不到 {ssid} 的连接模式，无法校正"),
+                Err(e) => crate::log_warn!("wifi_curfew", "读取 {ssid} 配置失败: {e}"),
+            }
             continue;
         }
-        match read_connection_mode(&ssid) {
+        match read_connection_mode(ssid) {
             Ok(Some(mode)) if mode == "manual" => {
-                // 用户本来就设了手动：不需要改，也不必进快照（我们不负责还原）
+                // 用户本来就设了手动：不改，也不替用户决定出窗后改成自动。
                 continue;
             }
             Ok(Some(mode)) => {
-                if let Err(e) = set_connection_mode(&ssid, "manual") {
-                    crate::log_warn!("wifi_curfew", "把 {ssid} 设为手动连接失败: {e}");
-                    continue;
+                let entry = ProfileSnapshot {
+                    ssid: ssid.clone(),
+                    mode: mode.clone(),
+                };
+                let result = disable_profile_with_journal(
+                    &mut snapshot,
+                    entry,
+                    |entries| persist_snapshot(app_handle, entries),
+                    || set_connection_mode(ssid, "manual"),
+                );
+                match result {
+                    Ok(()) => crate::log_info!(
+                        "wifi_curfew",
+                        "就寝守则: {ssid} 改为手动连接（原 {mode}，恢复快照已先落盘）"
+                    ),
+                    Err(e) => crate::log_warn!("wifi_curfew", "把 {ssid} 设为手动连接失败: {e}"),
                 }
-                crate::log_info!("wifi_curfew", "就寝守则: {ssid} 改为手动连接（原 {mode}）");
-                snapshot.push(ProfileSnapshot { ssid: ssid.clone(), mode });
-                changed = true;
             }
-            Ok(None) => {
-                crate::log_warn!("wifi_curfew", "读不到 {ssid} 的连接模式，跳过");
-            }
-            Err(e) => {
-                crate::log_warn!("wifi_curfew", "读取 {ssid} 配置失败: {e}");
-            }
+            Ok(None) => crate::log_warn!("wifi_curfew", "读不到 {ssid} 的连接模式，跳过"),
+            Err(e) => crate::log_warn!("wifi_curfew", "读取 {ssid} 配置失败: {e}"),
         }
     }
-    if changed {
-        persist_snapshot(app_handle, &snapshot);
-    }
-
     // 断开的判据与上面 manual 化循环一致（ssid_blocked：命中断开名单且不在
     // 放行名单）。此前这里只看「不在放行名单」就断——名单都空或只配放行时，
     // 用户连着的热点每拍被踢一次、再被系统按 auto 配置重连，表现为「开启管控
@@ -455,7 +586,7 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
         reset_connect_state();
         return;
     }
-    // 上一拍发过连接请求却仍没连上放行网络：那个候选本窗口内不再试
+    // 上一拍发过连接请求却仍没连上放行网络：短暂冷却，下一分钟重试
     take_pending_and_mark_failed();
 
     let blocked = current.as_deref().is_some_and(|s| {
@@ -472,13 +603,15 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
         }
     }
 
-    // 切到放行名单：只断开不连接的话，机器整晚没有无线可用（校园网一断，
-    // 放行名单里那台宿舍路由器本来是用户在用的，得替他连回去）。名单里的
-    // 网络必须先在系统里连过一次（有 profile），否则 netsh 连不上。
+    // 放行网络只在每分钟刷新拍尝试；中间 30 秒拍仍执行上面的手动化与断开，
+    // 但不会重复打断连接握手。
+    let now = std::time::Instant::now();
+    if !refresh_due(now) {
+        return;
+    }
     let saved_candidates = connect_candidates(&profiles, &config.wifi_curfew_allowed);
     if saved_candidates.is_empty() {
         if !config.wifi_curfew_allowed.is_empty() {
-            // 每日一次：此前每 30s 一条 WARN 刷屏，且日志提示用户看不到
             crate::log_warn!(
                 "wifi_curfew",
                 "放行名单里的网络在本机都没有保存过，无法自动连接: {:?}",
@@ -495,22 +628,44 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
         }
         return;
     }
-    let candidates = filter_failed(saved_candidates, &connect_failed_snapshot());
-    if candidates.is_empty() {
-        // 都试过且没连上：继续重试只会把用户正在用的网络反复踢断，停手；
-        // 连上放行网络或出窗时失败记录自动重置。静息状态（无动作发生）用
-        // debug，避免整夜每 30s 一条 info 刷屏——但首次进入静默期发一次
-        // 用户可见通知（每日一次）：失败静默让热点改名/不在范围（profile 与
-        // 实际 SSID 漂移）整夜无感，用户只看到"夜间没切过去"无从归因。
-        notify_curfew_issue_once_per_day(
-            app_handle,
-            "WiFi 就寝守则未生效",
-            "放行网络本窗口内尝试后均未连上（可能热点已改名、不在范围内或凭据失效）；已暂停尝试，出窗自动重置。若热点改过名，请在系统 WLAN 设置重新连接一次以更新配置",
-        );
+    let (visible_candidates, scan_refreshed) = match scan_available_ssids() {
+        Ok(ssids) => {
+            crate::log_debug!(
+                "wifi_curfew",
+                "已刷新附近 WLAN 列表，共 {} 个 SSID",
+                ssids.len()
+            );
+            (
+                visible_connect_candidates(&profiles, &config.wifi_curfew_allowed, &ssids),
+                true,
+            )
+        }
+        Err(e) => {
+            crate::log_warn!("wifi_curfew", "刷新附近 WLAN 列表失败，下一分钟重试: {e}");
+            notify_curfew_issue_once_per_day(
+                app_handle,
+                "WiFi 列表刷新失败",
+                "Windows 拒绝了 WLAN 扫描，将每分钟重试。请开启定位服务及本应用位置权限；期间会按已保存的放行 profile 尝试直连",
+            );
+            // WlanConnect(profile) 不受位置管控。扫描不可用时仍按分钟尝试
+            // 已保存的放行网络；当前连着中立网络也不能绕过放行目标。
+            crate::log_debug!(
+                "wifi_curfew",
+                "使用已保存放行 profile 降级直连，等待系统确认目标是否可用"
+            );
+            (saved_candidates, false)
+        }
+    };
+    if visible_candidates.is_empty() {
         crate::log_debug!(
             "wifi_curfew",
-            "放行网络本窗口内都已尝试且未连上，暂停切换尝试（出窗自动重置）"
+            "本轮未发现可连接的放行网络，下一分钟继续刷新"
         );
+        return;
+    }
+    let candidates = filter_failed_at(visible_candidates, &connect_failed_snapshot(), now);
+    if candidates.is_empty() {
+        crate::log_debug!("wifi_curfew", "可见放行网络仍在短暂冷却中，下一分钟重试");
         return;
     }
     let index = {
@@ -522,51 +677,59 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
     let target = &candidates[index];
     match connect_profile(target) {
         Ok(()) => {
-            // 请求已受理：下一拍开头若仍未连上放行网络，该候选计入失败
-            set_pending(target);
-            crate::log_info!("wifi_curfew", "就寝守则: 已请求连接放行网络 {target}");
+            set_pending(target, now);
+            let source = if scan_refreshed {
+                "当前扫描可见"
+            } else {
+                "已保存 profile 降级"
+            };
+            crate::log_info!("wifi_curfew", "就寝守则: 已请求连接{source}的放行网络 {target}");
         }
         Err(e) => {
-            mark_failed(target);
-            crate::log_warn!("wifi_curfew", "连接放行网络 {target} 失败: {e}");
+            mark_failed(target, now);
+            crate::log_warn!(
+                "wifi_curfew",
+                "连接放行网络 {target} 失败，下一分钟重试: {e}"
+            );
         }
     }
 }
 
-/// 按快照逐条还原连接模式，成功后清空快照。单条失败保留快照等下一拍重试。
+/// 按快照逐条还原连接模式。每成功一条就立即收缩磁盘快照；失败项保留到
+/// 下一拍或下次启动继续重试。
 fn restore_all(app_handle: &AppHandle, snapshot: &[ProfileSnapshot]) {
-    let mut remaining = Vec::new();
+    let mut remaining = snapshot.to_vec();
     for entry in snapshot {
         match set_connection_mode(&entry.ssid, &entry.mode) {
-            Ok(()) => crate::log_info!(
-                "wifi_curfew",
-                "就寝守则: {} 还原为 {}",
-                entry.ssid,
-                entry.mode
-            ),
-            Err(e) => {
-                crate::log_warn!("wifi_curfew", "还原 {} 连接模式失败: {e}", entry.ssid);
-                remaining.push(entry.clone());
+            Ok(()) => {
+                crate::log_info!(
+                    "wifi_curfew",
+                    "就寝守则: {} 还原为 {}",
+                    entry.ssid,
+                    entry.mode
+                );
+                if let Some(index) = remaining.iter().position(|item| item == entry) {
+                    remaining.remove(index);
+                }
+                if let Err(e) = persist_snapshot(app_handle, &remaining) {
+                    crate::log_warn!("wifi_curfew", "恢复快照落盘失败，下拍重试: {e}");
+                    break;
+                }
             }
+            Err(e) => crate::log_warn!("wifi_curfew", "还原 {} 连接模式失败: {e}", entry.ssid),
         }
-    }
-    if remaining.len() != snapshot.len() {
-        persist_snapshot(app_handle, &remaining);
     }
 }
 
-/// 把快照写回配置并落盘；落盘失败只记日志——本拍的连接模式已经改完，
-/// 快照丢失的后果是下次启动少了还原依据，不该打断守则判定
-fn persist_snapshot(app_handle: &AppHandle, entries: &[ProfileSnapshot]) {
+/// 快照必须先成功落盘，调用方才允许改系统 profile。
+fn persist_snapshot(app_handle: &AppHandle, entries: &[ProfileSnapshot]) -> Result<(), String> {
     let json = snapshot_json(entries);
     let state = app_handle.state::<crate::infra::state::AppState>();
-    let result = crate::config::persist::mutate_config_and_save(app_handle, &state, |config| {
+    crate::config::persist::mutate_config_and_save(app_handle, &state, |config| {
         config.wifi_curfew_profile_restore = json;
         Ok(())
-    });
-    if let Err(e) = result {
-        crate::log_warn!("wifi_curfew", "就寝守则快照落盘失败: {e}");
-    }
+    })
+    .map(|_| ())
 }
 
 #[cfg(test)]
@@ -583,27 +746,35 @@ mod tests {
             "campus".to_string(),
         ];
         // 没保存过的连不上、`*` 不是网络名：都跳过，顺序按放行名单
-        assert_eq!(connect_candidates(&saved, &allowed), vec!["dorm-5g".to_string(), "campus".to_string()]);
+        assert_eq!(
+            connect_candidates(&saved, &allowed),
+            vec!["dorm-5g".to_string(), "campus".to_string()]
+        );
         assert!(connect_candidates(&saved, &[]).is_empty());
     }
 
     #[test]
     fn filter_failed_drops_failed_candidates_case_insensitively() {
         let candidates = vec!["Dorm-5G".to_string(), "campus".to_string()];
-        let failed = vec!["dorm-5g".to_string()];
-        // 已失败的剔除（大小写不敏感），没失败的保留顺序
-        assert_eq!(filter_failed(candidates, &failed), vec!["campus".to_string()]);
-        assert!(filter_failed(vec!["campus".to_string()], &failed).len() == 1);
+        let now = std::time::Instant::now();
+        let failed = vec![("dorm-5g".to_string(), now)];
+        assert_eq!(
+            filter_failed_at(candidates, &failed, now),
+            vec!["campus".to_string()]
+        );
+        assert_eq!(
+            filter_failed_at(vec!["campus".to_string()], &failed, now).len(),
+            1
+        );
     }
 
     #[test]
     fn filter_failed_matches_non_ascii_ssids() {
-        // 非 ASCII SSID：to_lowercase 折叠全角字母，eq_ignore_ascii_case 不折，
-        // 比对必须走小写路径否则中文/全角 SSID 的失败记录剔除失效
-        let failed = vec!["网络ａ".to_string()];
-        assert!(filter_failed(vec!["网络Ａ".to_string()], &failed).is_empty());
+        let now = std::time::Instant::now();
+        let failed = vec![("网络ａ".to_string(), now)];
+        assert!(filter_failed_at(vec!["网络Ａ".to_string()], &failed, now).is_empty());
         assert_eq!(
-            filter_failed(vec!["网络Ｂ".to_string()], &failed),
+            filter_failed_at(vec!["网络Ｂ".to_string()], &failed, now),
             vec!["网络Ｂ".to_string()]
         );
     }
@@ -614,16 +785,32 @@ mod tests {
         // 对已保存 profile 发起 profile 模式连接是幂等无害的：已连着时等于重连，
         // 不可达时只是受理后失败，不动其它网络
         let profiles = list_profiles().expect("netsh show profiles 应可用（不受位置管控）");
-        let target = profiles.first().cloned().expect("本机应有已保存的无线 profile");
+        let target = profiles
+            .first()
+            .cloned()
+            .expect("本机应有已保存的无线 profile");
         connect_profile_via_api(&target)
             .unwrap_or_else(|e| panic!("WlanConnect 直调失败（位置管控或驱动问题）: {e}"));
     }
 
     #[test]
+    #[ignore = "需 Windows 无线环境：主动扫描附近 WLAN，不修改连接状态"]
+    fn wlan_scan_lists_available_networks() {
+        let ssids = scan_available_ssids().unwrap_or_else(|e| panic!("WLAN 主动扫描失败: {e}"));
+        println!("扫描到 {} 个附近 SSID", ssids.len());
+    }
+
+    #[test]
     fn snapshot_roundtrip() {
         let entries = vec![
-            ProfileSnapshot { ssid: "i-wxxy".to_string(), mode: "auto".to_string() },
-            ProfileSnapshot { ssid: "iwxxy-2".to_string(), mode: "manual".to_string() },
+            ProfileSnapshot {
+                ssid: "i-wxxy".to_string(),
+                mode: "auto".to_string(),
+            },
+            ProfileSnapshot {
+                ssid: "iwxxy-2".to_string(),
+                mode: "manual".to_string(),
+            },
         ];
         let json = snapshot_json(&entries);
         assert_eq!(parse_snapshot(&json), entries);
@@ -638,5 +825,89 @@ mod tests {
     #[test]
     fn corrupt_snapshot_is_ignored() {
         assert!(parse_snapshot("not json").is_empty());
+    }
+
+    #[test]
+    fn visible_candidates_require_saved_and_currently_visible() {
+        let saved = vec!["Dorm-5G".to_string(), "Offline".to_string()];
+        let allowed = vec![
+            "Dorm-5G".to_string(),
+            "Offline".to_string(),
+            "Unsaved".to_string(),
+        ];
+        let visible = vec!["dorm-5g".to_string(), "Unsaved".to_string()];
+        assert_eq!(
+            visible_connect_candidates(&saved, &allowed, &visible),
+            vec!["Dorm-5G".to_string()]
+        );
+    }
+
+    #[test]
+    fn failed_candidate_rejoins_after_one_minute() {
+        let attempted_at = std::time::Instant::now();
+        let failed = vec![("dorm-5g".to_string(), attempted_at)];
+        let candidates = vec!["Dorm-5G".to_string()];
+        assert!(filter_failed_at(
+            candidates.clone(),
+            &failed,
+            attempted_at + std::time::Duration::from_secs(30)
+        )
+        .is_empty());
+        assert_eq!(
+            filter_failed_at(
+                candidates,
+                &failed,
+                attempted_at + std::time::Duration::from_secs(60)
+            ),
+            vec!["Dorm-5G".to_string()]
+        );
+    }
+
+    #[test]
+    fn profile_journal_is_durable_before_system_mutation() {
+        let events = std::cell::RefCell::new(Vec::new());
+        let mut snapshot = Vec::new();
+        let entry = ProfileSnapshot {
+            ssid: "campus".to_string(),
+            mode: "auto".to_string(),
+        };
+        disable_profile_with_journal(
+            &mut snapshot,
+            entry,
+            |entries| {
+                events
+                    .borrow_mut()
+                    .push(format!("persist:{}", entries.len()));
+                Ok(())
+            },
+            || {
+                events.borrow_mut().push("mutate".to_string());
+                Ok(())
+            },
+        )
+        .unwrap();
+        assert_eq!(events.into_inner(), vec!["persist:1", "mutate"]);
+    }
+
+    #[test]
+    fn profile_is_not_mutated_when_journal_save_fails() {
+        let mut snapshot = Vec::new();
+        let entry = ProfileSnapshot {
+            ssid: "campus".to_string(),
+            mode: "auto".to_string(),
+        };
+        let mut mutated = false;
+        let result = disable_profile_with_journal(
+            &mut snapshot,
+            entry,
+            |_| Err("disk full".to_string()),
+            || {
+                mutated = true;
+                Ok(())
+            },
+        );
+        assert_eq!(result, Err("disk full".to_string()));
+        assert!(!mutated);
+        assert!(snapshot.is_empty());
     }
 }

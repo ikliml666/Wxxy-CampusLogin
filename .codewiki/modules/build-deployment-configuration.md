@@ -62,6 +62,10 @@ source_files:
   - tauri-app/src-tauri/src/config/wifi_curfew.rs
   - tauri-app/src-tauri/src/version.rs
   - tauri-app/src-tauri/src/config/check_window.rs
+  - scripts/cargo-pcore.ps1
+  - .github/workflows/quality.yml
+  - scripts/project-build-cache.ps1
+  - tauri-app/src-tauri/src/app/entry.rs
 tags: []
 generated_by: fsoft-native
 fsoft_page: build_deployment_configuration.md
@@ -70,10 +74,11 @@ fsoft_page: build_deployment_configuration.md
 
 ## 模块目的与范围
 
-本模块集中描述「校园网登录助手」全栈工程的**构建、打包与部署配置**——即仓库中所有不属于业务运行时逻辑的声明式配置文件与构建脚本。它回答两个问题：
+本模块集中描述「校园网登录助手」全栈工程的**构建、打包与部署配置**——即仓库中所有不属于业务运行时逻辑的声明式配置文件与构建脚本。它回答三个问题：
 
 1. **一次完整的发布物是怎么从源码编译出来的？**——覆盖前端（Vite/TypeScript）、Rust 后端（Cargo/Tauri）、Android Gradle 构建链三条流水线，以及它们之间的耦合点。
 2. **版本号、发布内容、签名与产物命名是如何统一治理的？**——包括 `version.json`（应用内更新流的版本权威源）、双端 `tauri.conf.json` 的打包参数、Android release 签名方案与 APK 命名等。
+3. **这些构建产物在合入前如何被自动验证？**——由 `.github/workflows/quality.yml` 的三个 job 覆盖契约与前端快照、桌面 Rust 单测与无头 core 依赖边界、安卓 aarch64 交叉编译检查（详见下文「CI 质量门禁」）。
 
 本模块不重复描述业务代码本身：前端组件、Hooks、后端命令、插件业务逻辑分别在各业务模块文档中说明（见文末「相关模块」）。
 
@@ -123,10 +128,20 @@ flowchart TD
     P2 --> AG
     P3 --> AG
 
+    PCORE["scripts/cargo-pcore.ps1<br/>cargo 绑定 P 核 + 限制 jobs"]
+    PCORE -.->|包装 cargo 命令| DTS
+    PCORE -.->|包装 cargo 命令| ATS
+
     TC -.->|读 version 行| DBUILD
     VJ -.->|检查更新弹窗| DESK
     VJ -.->|检查更新弹窗| AND
     TP -.->|版本号回读| AG
+
+    CI[".github/workflows/quality.yml<br/>contract-and-frontend / desktop-rust / android-rust-cross"]
+    CI -.->|cargo test + 无头 core 构建| DTS
+    CI -.->|aarch64-linux-android 交叉编译检查| ATS
+    CI -.->|npm run build + npm test| DFE
+    CI -.->|npm run build + npm test| AFE
 ```
 
 ### 关键架构决策
@@ -138,12 +153,14 @@ flowchart TD
 | 安卓 release 档在 workspace 根声明 | `android/src-tauri/Cargo.toml` 的 `[profile.release]`（fat LTO、codegen-units=1、strip） | path 依赖不会继承桌面 crate 的 profile；不声明则 `.so` 体积近两倍 |
 | 手写插件 include 持久化 | `android/src-tauri/gen/android/settings.gradle` | Tauri CLI 每次重生成 `tauri.settings.gradle` 且会漏掉 path 依赖插件，曾导致 `ClassNotFoundException` |
 | release 包即用 debug.keystore 签名 | `gen/android/app/build.gradle.kts` 的 `signingConfigs` | 个人分发；构建产出即发布物，免去 zipalign/apksigner 后处理 |
+| 编译期绑定 P 核 | `scripts/cargo-pcore.ps1` | 混合架构（P 核 + E 核）CPU 上调度器会把 rustc 线程派到 E 核；包装脚本设 affinity + `CARGO_BUILD_JOBS`，无需在每个 crate 目录放 `.cargo/config.toml` |
+| 安卓 Rust 侧由 CI 交叉编译兜底 | `.github/workflows/quality.yml` 的 `android-rust-cross` job | `cargo check --target aarch64-linux-android --all-targets` 在 Windows runner 上借助 NDK 27.0.12077973（API 29）完成编译期验证，不依赖本地装好 Android 工具链，也不跑 Gradle 打包 |
 
 ---
 
 ## 子模块划分
 
-本模块按构建链横向切分为四个子模块（每个含详细文档页）：
+本模块按构建链横向切分为五个子模块（每个含详细文档页）；此外仓库的 CI 流水线 `.github/workflows/quality.yml` 也归属本模块，单独在「CI 质量门禁」一节说明：
 
 ### 1. 版本与发布治理（[build_deployment_configuration_release.md](build-deployment-configuration-release.md)）
 - `version.json`：应用内更新流的版本号（`v2.4.4`）与面向用户的 release notes 文案，同时供桌面与安卓端的检查更新命令读取；其 `sha256_checksum` 字段被安卓端用于 APK 下载完整性校验（见 android_backend_update 的 `VersionFile`）。
@@ -163,8 +180,14 @@ flowchart TD
 
 ### 4. 安卓手写插件工程（[build_deployment_configuration_android_plugins.md](build-deployment-configuration-android-plugins.md)）
 - 三个插件（`foreground-service` / `keystore` / `network-bind`）的统一脚手架模式：`Cargo.toml`（`links` + `tauri-plugin` build 依赖）、`build.rs`（`COMMANDS` 常量 + `tauri_plugin::Builder`）、`android/build.gradle.kts`（AGP library、compileSdk 36、minSdk 24、依赖 `project(":tauri-android")`）。
+- `foreground-service` 的 `android/build.gradle.kts` 额外声明 `testImplementation("junit:junit:4.13.2")`，为插件 Kotlin 侧提供本地 JVM 单测依赖（仅测试配置，不进 APK 运行时）。
 - 插件之间唯一的 Gradle 模块依赖：`network-bind` 的 `android/build.gradle.kts` 追加 `implementation(project(":tauri-plugin-campus-monitor-service"))`，复用 monitor-service 的 `CurfewShell`（Shizuku/root）shell 通道写 `Settings.Global`，与守则共用同一个 `UserService` 连接；Cargo 侧无对应依赖。
 - 各插件暴露的命令清单与 `settings.gradle` include 的对应关系。
+
+### 5. Cargo 编译工具链（[build_deployment_configuration_cargo_tooling.md](build-deployment-configuration-cargo-tooling.md)）
+- `scripts/cargo-pcore.ps1`：混合架构（P 核 + E 核）Windows 上的 cargo 包装脚本——用 `GetLogicalProcessorInformationEx` 枚举物理核并以 `LTP_PC_SMT` 标志识别 P 核，把 P 核逻辑处理器掩码设为当前进程的 affinity（`cargo` 及 `rustc` 子进程继承），同时把 `CARGO_BUILD_JOBS` 设为 `min(P 核逻辑线程数, 12)`（12 为本机并行上限，从 P 核 16 线程中留 4 线程给系统与交互）；参数原样转发给 `cargo`、退出码透传。同构 CPU 或多 processor group 时只限制 jobs、不改 affinity。
+- 仅支持 64 位 PowerShell（`GROUP_AFFINITY` 结构布局与位数相关）；不声明 `param`，保证 `--release`、`--lib` 等 cargo 参数不被误解析；`$PSNativeCommandUseErrorActionPreference = $false` 让 native 命令失败走 `$LASTEXITCODE` 透传。
+- 用法：在目标 crate 目录下执行 `pwsh scripts/cargo-pcore.ps1 check --all-targets`、`pwsh scripts/cargo-pcore.ps1 build --release`。
 
 ---
 
@@ -185,6 +208,7 @@ sequenceDiagram
     TG->>Cargo: tauri_build::build() + 注入 APP_VERSION
     TG->>Cargo: cargo build（dev 档）
     Note over TG: 打包时 beforeBundleCommand：<br/>cargo build --release --bin campus-login-core<br/>并拷贝到 binaries/ 占位路径
+    Note over Cargo: 本机可改用 pwsh scripts/cargo-pcore.ps1 包装 cargo<br/>（混合架构 CPU 上限定 P 核与 CARGO_BUILD_JOBS）
 
     Note over Dev,Gradle: 安卓端打包（android/）
     Dev->>NPM: cd android/frontend && npm run build
@@ -202,6 +226,35 @@ sequenceDiagram
 - **桌面单元测试**：`vitest.config.ts` 以 jsdom 环境 + globals + `setupFiles: ./src/test-setup.ts` 运行 `*.test.ts(x)`；脚本入口 `npm test` / `npm run test:watch`。测试用例见各业务模块（如 [desktop_frontend_hooks](desktop-frontend-hooks.md) 的 `useAsyncLock.test.tsx`、[desktop_frontend_monitoring](desktop-frontend-monitoring.md) 的 `StatusBar.*.test.tsx`）。
 - **浏览器 mock 预览**：两套 `vite.mock.config.ts` 通过 `transformIndexHtml` 在 `index.html` 头部同步注入 `/tauri-mock.js`（mock `__TAURI_INTERNALS__` 的 `invoke`/`emitEvent`），使纯浏览器可以打开前端；桌面版端口 5175，安卓版端口 5176 并附带竖屏居中样式。Mock 实现见 [desktop_frontend_entrypoint_mocks](desktop-frontend-entrypoint-mocks.md) 与 [android_frontend_entrypoint_mocks](android-frontend-entrypoint-mocks.md)。
 - **环境约束**：mock 配置注释中记录了本机防护软件按路径拦截 esbuild 写盘的问题，需以 `ESBUILD_BINARY_PATH` 指向改名副本启动、并把 vite cacheDir 外移到系统 TEMP。
+
+---
+
+## CI 质量门禁（.github/workflows/quality.yml）
+
+仓库的持续集成由单个 GitHub Actions 工作流 `.github/workflows/quality.yml` 承载：触发条件为 `push` / `pull_request` / `workflow_dispatch`（其中 `push` 与 `pull_request` 均带 `paths-ignore`，跳过 `.codewiki/**`、`CodeWiki.md`、`changelogs/**`、`AGENTS.md`、`README.md`、`LICENSE-ASSETS.md`、`THIRD-PARTY-NOTICES.md`、`dsh-git-worktree-issues.md` 等纯文档与 CodeWiki 编译产物提交），同一分支的新推送通过 `concurrency` 取消仍在运行的旧运行；缓存统一落在仓库内 `target-tmp`（`npm_config_cache`、`target-tmp/cargo/desktop`、`target-tmp/cargo/android`、`target-tmp/cargo-home/registry`、`target-tmp/cargo-home/git`），与本地 `scripts/project-build-cache.ps1` 的口径一致。工作流包含三个 job，均运行在 `windows-latest`：
+
+| Job | 覆盖内容 |
+| --- | --- |
+| `contract-and-frontend` | Node 22；契约 CLI 与 Config DTO 生成器自测（`node --test scripts/test/check-contract.test.mjs`、`node --test scripts/test/config-dto.test.mjs`）、`node scripts/config-dto.mjs --check shared/frontend/dto` 与 `node scripts/check-contract.mjs --check contracts/tauri-contract.json` 快照校验；随后 `tauri-app/frontend` 与 `android/frontend` 依次 `npm ci` → `npm run build`（内含类型检查）→ `npm test` |
+| `desktop-rust` | 在 `tauri-app/src-tauri` 下 dot-source `scripts/project-build-cache.ps1`（`Use-ProjectBuildCache -Target desktop` + `Use-ProjectMSVC`）后执行 `cargo test`、`cargo build --no-default-features --bin campus-login-core`（断言无头 core 不解析 Tauri）、`cargo test --test core_dependency_boundary`（含 `cargo tree` 的依赖边界断言） |
+| `android-rust-cross` | 安卓 `aarch64-linux-android` 交叉编译检查（`cargo check --all-targets`），覆盖安卓 Rust 工程的编译期正确性，详见下文 |
+
+### android-rust-cross（安卓交叉编译检查）
+
+该 job 是 CI 中唯一覆盖安卓 Rust 工程的环节，只做编译检查、不跑 Gradle 打包，因此 APK 组装、签名与产物命名仍由本地/发布流程验证。
+
+```mermaid
+flowchart LR
+    A["checkout + rust-toolchain（targets: aarch64-linux-android）"] --> B["setup-java temurin 17 + setup-android"]
+    B --> C["sdkmanager 安装 NDK 27.0.12077973"]
+    C --> D["恢复 target-tmp 下的安卓 Cargo 缓存"]
+    D --> E["写入 NDK 工具链环境变量（API 29）"]
+    E --> F["android/src-tauri 下 cargo check --target aarch64-linux-android --all-targets"]
+```
+
+- **工具链固定**：`dtolnay/rust-toolchain@stable` 预装 `aarch64-linux-android` target；Java 用 `temurin` 17；NDK 通过 `sdkmanager "ndk;27.0.12077973"` 安装，版本与本机验证基线保持一致。
+- **NDK 工具链接线**：`ANDROID_NDK_HOME` 指向 `$ANDROID_HOME\ndk\27.0.12077973`；`CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER`、`CC_aarch64_linux_android`、`CXX_aarch64_linux_android` 分别指向 `aarch64-linux-android29-clang.cmd` 与 `...clang++.cmd`，`AR_aarch64_linux_android` 指向 `llvm-ar.exe`，bin 目录追加进 `GITHUB_PATH`。API 级别取 29，与 `app/build.gradle.kts` 的 `minSdk 29` 对齐；AR 必须用 `.exe`（`.cmd` 不能直接作为 `AR` 执行），clang 包装器则只能用 `.cmd`。脚本先断言 NDK 目录、`llvm-ar.exe` 与 clang 包装器存在，缺失即 `throw`，避免把工具链缺失伪装成编译错误。
+- **编译步骤**：在 `android/src-tauri` 下 dot-source `../../scripts/project-build-cache.ps1`，执行 `Use-ProjectBuildCache -Target android` 与 `Use-ProjectMSVC` 后运行 `cargo check --target aarch64-linux-android --all-targets`，即对 `campus-login-android` 及其 path 依赖（共享协议核与三个手写插件 crate）做全目标检查。本地加速编译仍用 [cargo 编译工具链](build-deployment-configuration-cargo-tooling.md) 的 `scripts/cargo-pcore.ps1`，CI 不经过它。
 
 ---
 

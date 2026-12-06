@@ -44,7 +44,6 @@ source_files:
   - tauri-app/frontend/src/hooks/useAnimationProfile.ts
   - tauri-app/frontend/src/hooks/useAppInit.ts
   - tauri-app/frontend/src/hooks/useAppStore.ts
-  - tauri-app/frontend/src/hooks/useAsyncLock.test.tsx
   - tauri-app/frontend/src/hooks/useAsyncLock.ts
   - tauri-app/frontend/src/hooks/useAuthStore.ts
   - tauri-app/frontend/src/hooks/useBreatheAnimation.ts
@@ -67,7 +66,6 @@ source_files:
   - tauri-app/frontend/src/lib/color.test.ts
   - tauri-app/frontend/src/lib/dock-lens.actionButton.test.tsx
   - tauri-app/frontend/src/lib/dock-lens.travel.test.tsx
-  - tauri-app/frontend/src/lib/utils.test.ts
   - tauri-app/frontend/src/main.tsx
   - tauri-app/frontend/src/monitor/LatencyComponents.tsx
   - tauri-app/frontend/src/monitor/LatencyTimeline.tsx
@@ -116,6 +114,9 @@ source_files:
   - tauri-app/frontend/src/lib/checkWindow.ts
   - tauri-app/frontend/src/monitor/CheckWindowDialog.tsx
   - tauri-app/frontend/src/monitor/CheckWindowDialog.test.tsx
+  - tauri-app/frontend/src/hooks/useConfigStore.snapshot.test.ts
+  - tauri-app/frontend/src/lib/shared-primitives.test.ts
+  - tauri-app/frontend/src/settings/defaults.contract.test.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: desktop_frontend_utilities_libraries.md

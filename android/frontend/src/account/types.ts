@@ -1,34 +1,15 @@
+// @generated DTO 接入：字段集由 Rust AccountResult 生成，本文件只做本端 Config 缩窄。
+import type { AndroidAccountResult as Generated } from '../../../../shared/frontend/dto/AndroidAccountResult'
 import type { Config } from '@/settings'
 
-/** 账号列表项（复用 settings 定义，id 稳定 / displayName 可编辑） */
+/** 账号列表项（复用 settings 定义，id 稳定 / displayName 可编辑）；本轮不动。 */
 export type { AccountItem } from '@/settings'
 
-/** switch/rename 等账号命令的统一返回：activeAccount 为账号 id；改名激活账号时带 displayName */
-export interface AccountResult {
-  success: boolean
-  message?: string
-  activeAccount?: string
-  config?: Config
-  displayName?: string
-}
+/** 账号命令统一返回（switch/rename/delete/save 共用同一形状）。
+ * createAccount 成功只带 success，无 config/activeAccount/displayName/message。 */
+export type AccountResult = Omit<Generated, 'config'> & { config?: Config }
 
-export interface SwitchAccountResult {
-  success: boolean
-  message?: string
-  activeAccount?: string
-  config?: Config
-}
-
-export interface DeleteAccountResult {
-  success: boolean
-  message?: string
-  activeAccount?: string
-  config?: Config
-}
-
-export interface SaveAccountResult {
-  success: boolean
-  activeAccount?: string
-  config?: Config
-  message?: string
-}
+/** 兼容旧名：三个别名统一指向 AccountResult，消除重复声明。 */
+export type SwitchAccountResult = AccountResult
+export type DeleteAccountResult = AccountResult
+export type SaveAccountResult = AccountResult
