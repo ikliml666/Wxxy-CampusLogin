@@ -1,3 +1,11 @@
+### 安卓 WiFi 守则新增「立即执行」调试按钮（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
+
+**为什么**：真机验证断开→重连放行网络需要跳过就寝时段判定，此前只有不产生副作用的「试运行」，没有真实执行的界面入口。
+
+**前端交互**：`android/frontend/src/network/NetworkPanel.tsx` 在守则卡片底部新增「立即执行」按钮，复用既有 `ipc.testWifiCurfew(payload, true)`（force=true 跳过时段），执行后回填试运行状态并显示动作结果；执行中禁止重复点击。文案沿用已存在的 i18n key，无新增翻译。
+
+**验证**：安卓前端 `npx tsc --noEmit --incremental` exit 0、`npm test` 6 文件 68/68 通过。真机行为验证见后续真机记录。
+
 ### 双端 WiFi 就寝管控：分钟重连、自动连接禁用与崩溃恢复（2026-12-05，分支 fix/wifi-curfew-reconnect-restore）
 
 **为什么**：桌面端此前只枚举已保存 profile，不刷新附近网络；放行候选一旦连接失败就被记为本窗口永久失败，整夜不再尝试。快照又在 profile 改成手动之后才落盘，崩溃会留下无恢复依据的手动配置。安卓端此前先尝试放行网络，全部失败后可关闭整片 WiFi；切换失败目标永久抑制重试，且 `enableNetwork(netId, true)` 对其他已存网络的持久禁用没有及时收回。冷启动白天会跳过 Kotlin 恢复，出窗恢复失败后下一拍也会早退。
