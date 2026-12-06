@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "fb952ac068eca7b4403c4b2956be766773e5dd2a",
-    "headCommit": "dbe81a319d91ab30a5b7fcc1fe8aeeddde6c0684"
+    "headCommit": "8b589fc62e8cdc1d541c493ec78abacc4dd6624a"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "fb952ac068eca7b4403c4b2956be766773e5dd2a",
-    "headCommit": "dbe81a319d91ab30a5b7fcc1fe8aeeddde6c0684",
+    "headCommit": "8b589fc62e8cdc1d541c493ec78abacc4dd6624a",
     "committed": [
       ".gitignore",
       "android/build-apk.ps1",
@@ -31,12 +31,11 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "incremental",
+  "updateOutcome": "no_change",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "丢弃 1 条已不存在且从未提交的旧账（android/src-tauri/gen/schemas/acl-manifests.json）——只有 committed 才算消化的规则会让它们被永久携带，白跑整轮",
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxbeg8sj-6-native（67 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxbeq9mc-7-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-06T05:34:41.660Z"
+  "updatedAt": "2026-12-06T05:35:07.384Z"
 }
