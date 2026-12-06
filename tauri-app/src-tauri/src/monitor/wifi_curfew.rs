@@ -941,6 +941,12 @@ mod tests {
             "/src/monitor/wifi_curfew.rs"
         ))
         .expect("必须能读取 wifi_curfew.rs");
+        // 只扫生产代码：本测试自身的被禁字样也在同一文件里，扫全文会自指恒红
+        let prod = match src.find("
+mod tests {") {
+            Some(end) => &src[..end],
+            None => src.as_str(),
+        };
         for banned in [
             "WlanDeleteProfile",
             "DeleteProfile",
@@ -948,7 +954,7 @@ mod tests {
             "remove_profile",
         ] {
             assert!(
-                !src.contains(banned),
+                !prod.contains(banned),
                 "出现 {banned}：就寝守则不得删除 WLAN profile（会丢密码），只允许改连接模式"
             );
         }
