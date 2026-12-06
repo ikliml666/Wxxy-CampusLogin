@@ -4,7 +4,13 @@
 
 **前端交互**：`android/frontend/src/network/NetworkPanel.tsx` 在守则卡片底部新增「立即执行」按钮，复用既有 `ipc.testWifiCurfew(payload, true)`（force=true 跳过时段），执行后回填试运行状态并显示动作结果；执行中禁止重复点击。文案沿用已存在的 i18n key，无新增翻译。
 
-**验证**：安卓前端 `npx tsc --noEmit --incremental` exit 0、`npm test` 6 文件 68/68 通过。真机行为验证见后续真机记录。
+**验证**：安卓前端 `npx tsc --noEmit --incremental` exit 0、`npm test` 6 文件 68/68 通过；`pwsh android/build-apk.ps1` 构建签名 APK 成功（22.83 MB）。
+
+**真机验证（RMX3300 / Android 15 / root 通道，2026-12-06）**：
+
+- 起点：手动连到断开名单中的 `i-wxxy`（netId 6），点击「立即执行」后 `cmd wifi status` 显示自动切到放行网络的 `Realme GT 8 Pro`（netId 5，已连接、拿到 IP）；UI 回报 `{"action":"connect","channel":"root","currentSsid":"i-wxxy","target":"Realme GT 8 Pro","tried":["disableNetwork(6)=>ok","disconnect => ok"]}`，放行 chip 同步高亮。
+- 再次切回 `i-wxxy` 并点「立即执行」，自动切到第二个放行网络 `kiku-5G`，证明放行名单按 cursor 轮转、非固定第一个。
+- 本轮审核修复的直接真机证据：`dumpsys wifi` 显示第一次切换时 `i-wxxy` 被 `NETWORK_SELECTION_DISABLED_BY_WIFI_MANAGER` 永久禁用（断开名单生效），随后 `CMCC-2Psu_5G` / `CMCC-kiku_5G` / `DESKTOP-UQP0PUB 0967` / `H3CIE` / `REDMI K80 Ultra` / `Realme GT 8 Pro` / `kiku-5G` 逐条回到 `NETWORK_SELECTION_ENABLED` —— 证实 `enableNetwork(true)` 的连带禁用在连接确认后已被及时收回，未整夜误禁其它网络。全程 WiFi 开关保持开启，没有回落关整片 WiFi。测试结束时设备停在放行网络 `kiku-5G`，状态正常。
 
 ### 双端 WiFi 就寝管控：分钟重连、自动连接禁用与崩溃恢复（2026-12-05，分支 fix/wifi-curfew-reconnect-restore）
 
@@ -19,7 +25,7 @@
 - 前端新增 `restore-failed` 的可识别状态与英文提示，不再把恢复失败显示成未知动作。
 - 审核追加修复：同 SSID 多 netId 逐个尝试时，只有 `awaitSsid(target)` 确认连接后才从 WAL 移除目标，防止后续 `enableNetwork(true)` 把前一个已移出日志的配置永久禁用。损坏的非整数/负 netId 只清除无效日志项，不再让出窗恢复永久自锁；有效数字 ID 仍必须等系统列表读取成功才能按已删除处理。
 
-**验证**：新增测试先红后绿——Windows 缺少可见候选/分钟重试/WAL 函数时 `E0425`，安卓 `staleNetIds` / `invalidNetIds` 红测为 `Unresolved reference`；多 netId 的 `switch_target_leaves_wal_only_after_connection_confirmation` 修复前按源码顺序断言失败、移动 WAL 收缩到连接确认后通过。最终桌面 `cargo test`：lib 750 passed / 0 failed / 7 ignored，10 项依赖边界与其余集成断言通过；WiFi 专项 10 passed / 2 ignored。安卓 core host 25/25、Kotlin `WifiCurfewPolicyTest` 4/4、插件完整 `testDebugUnitTest` BUILD SUCCESSFUL；`cargo check --target aarch64-linux-android --all-targets` exit 0。双端 tsc 通过，安卓前端 68/68。本机真实 `WlanScan` 与 `WlanGetAvailableNetworkList` 均返回 5（位置权限拒绝），验证了可观察的失败原因，但没有伪称扫描成功；当前无 adb 设备，安卓系统 API 切换行为未做实机验收。
+**验证**：新增测试先红后绿——Windows 缺少可见候选/分钟重试/WAL 函数时 `E0425`，安卓 `staleNetIds` / `invalidNetIds` 红测为 `Unresolved reference`；多 netId 的 `switch_target_leaves_wal_only_after_connection_confirmation` 修复前按源码顺序断言失败、移动 WAL 收缩到连接确认后通过。最终桌面 `cargo test`：lib 750 passed / 0 failed / 7 ignored，10 项依赖边界与其余集成断言通过；WiFi 专项 10 passed / 2 ignored。安卓 core host 25/25、Kotlin `WifiCurfewPolicyTest` 4/4、插件完整 `testDebugUnitTest` BUILD SUCCESSFUL；`cargo check --target aarch64-linux-android --all-targets` exit 0。双端 tsc 通过，安卓前端 68/68。本机真实 `WlanScan` 与 `WlanGetAvailableNetworkList` 均返回 5（位置权限拒绝），验证了可观察的失败原因，但没有伪称扫描成功；安卓系统 API 的断开→重连、放行轮转与连带禁用收回已在 RMX3300/Android 15 真机验收通过（见上文「安卓 WiFi 守则新增『立即执行』调试按钮」条目的真机验证记录）。
 
 ### 依赖边界集成测试补 CRLF 行尾归一化：与 DTO 生成器同源缺陷（2026-12-05，分支 feat/sess-session-87ec7b99-2178-47ce-a379-329726a1--p0-architecture-baseline）
 
