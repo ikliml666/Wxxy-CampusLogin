@@ -1,9 +1,9 @@
 [build]
 # i7-12800HX 为 8 P 核（16 线程）+ 8 E 核（8 线程），共 24 逻辑线程。
 # jobs=-1 会起 24 个 rustc，8 个落到 E 核并成为整批编译的短板。
-# 按用户指定固定为 12（比 P 核 16 线程少 4，给系统/交互留余量）。
-# 与用户级 ~/.cargo/config.toml 的全局 jobs=12 保持一致；本机专用配置。
-jobs = 12
+# 按用户指定固定为 8（等于 P 核物理核数，每核 1 个任务）。
+# 与用户级 ~/.cargo/config.toml 的全局 jobs=8 保持一致；本机专用配置。
+jobs = 8
 # 所有编译产物固定在仓库 target-tmp 内；相对路径以本 .cargo 的父目录解析。
 # 不再使用项目外的 cargo-target，也不写 C 盘临时编译缓存。
 target-dir = '../../target-tmp/cargo/desktop'
