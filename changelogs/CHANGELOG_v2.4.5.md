@@ -1,3 +1,22 @@
+### 明确「断开连接绝不删除已保存网络」并加约束测试（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
+
+**约束来源**：用户明确要求"不要通过删除 WiFi、忘记密码的方式断开连接"。
+
+**核对结果（实现本身已合规，无行为改动）**：
+
+- 安卓：`WifiCurfewRunner` 走 `WifiManager.disableNetwork(netId, pkg)`（标记不自动连接，配置与密码原样保留）+ `disconnect(pkg)`（只断当前这条），出窗用 `enableNetwork(id, disableOthers=false)` 原路恢复。
+- 桌面：`set_connection_mode(ssid, "manual")` 把 profile 的连接模式改成手动，快照原模式后出窗还原；全仓无 `WlanDeleteProfile` 调用。
+
+**本次改动**：
+
+- 修正 `android/src-tauri/src/core/monitor.rs` 里与实现矛盾的过时注释（原文写「动作走 Kotlin(cmd wifi forget/add-network)」，会让读代码的人以为用了 forget），改为 disableNetwork/disconnect 并写明"绝不删除已存配置"。
+- `WifiCurfewRunner.kt` 中两处日志标记 `forgetDeleted(...)` 改名为 `dropMissingConfig(...)`：它只是把系统里已不存在的 netId 从恢复记录（WAL）中剔除，与删网络无关，原名字纯属误导。
+- 新增双端约束测试锁死这条规则，避免以后重构又引入删除路径：
+  - `disconnecting_never_deletes_saved_networks_or_passwords`（android/core-logic）：扫描 `WifiCurfewRunner.kt`/`WifiServiceOps.kt`/`CurfewShell.kt`，出现 `forget-network`/`forgetNetwork(`/`removeNetwork(`/`deleteNetwork(` 即失败。
+  - `disconnecting_never_deletes_wlan_profiles_or_passwords`（tauri-app）：扫描 `monitor/wifi_curfew.rs`，出现 `WlanDeleteProfile`/`DeleteProfile`/`delete_profile`/`remove_profile` 即失败。
+
+**验证**：android/core-logic `cargo test --lib` 29 passed / 0 failed（含两条新测试）；桌面端约束测试在仓库根运行（worktree 深层路径下 link.exe 会因临时文件路径超长报 `LNK1104`，与 AIDL 同一根因）。
+
 ### 修复就寝守则状态行在准备阶段永远显示「窗口外，不动作」（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
 
 **为什么**：安卓端的「试运行」probe 单独拼了一份 payload，漏掉 `prepareLead`。Kotlin 侧 `cfg.optInt("prepareLead", 0)` 拿到 0 后 `inPrepareWindow` 直接返回 false，于是准备窗口（默认 22:00–23:00）内阶段判定恒为 `OUTSIDE`——卡片右侧永远显示「窗口外，不动作」，真实阶段与「到点会做什么」全部被藏起来；只有点「立即执行」（它带了 `prepareLead`）才能看出差别。

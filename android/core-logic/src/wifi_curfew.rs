@@ -138,4 +138,33 @@ mod tests {
             "runCurfewNow/probe 不得再各自拼 payload，否则新增字段还会漏"
         );
     }
+    #[test]
+    fn disconnecting_never_deletes_saved_networks_or_passwords() {
+        // 断开只允许「标记不自动连接 + 断开当前连接」：disableNetwork 不删配置，
+        // 出窗 enableNetwork 就能原样恢复。一旦有人改成 forget/removeNetwork，
+        // 用户会被永久丢掉已保存的密码——这条约束必须由测试锁住。
+        let banned = [
+            "forget-network",
+            "forgetNetwork(",
+            "removeNetwork(",
+            "deleteNetwork(",
+        ];
+        let sources = [
+            "WifiCurfewRunner.kt",
+            "WifiServiceOps.kt",
+            "CurfewShell.kt",
+        ];
+        let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice");
+        for name in sources {
+            let src = std::fs::read_to_string(base.join(name))
+                .unwrap_or_else(|e| panic!("必须能读取 {name}: {e}"));
+            for word in banned {
+                assert!(
+                    !src.contains(word),
+                    "{name} 出现 {word}：断开连接不得删除已保存网络（会丢密码），只允许 disableNetwork/enableNetwork"
+                );
+            }
+        }
+    }
 }

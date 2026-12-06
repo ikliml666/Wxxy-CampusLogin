@@ -460,7 +460,7 @@ class WifiCurfewRunner(private val context: Context) {
             if (raw in staleIds) {
                 remaining.remove(raw)
                 if (!persistNetIdJournal(netIdKey, remaining)) allOk = false
-                parts.add("forgetDeleted($raw)=>ok")
+                parts.add("dropMissingConfig($raw)=>ok")
                 continue
             }
             val id = raw.toInt()
@@ -561,7 +561,7 @@ class WifiCurfewRunner(private val context: Context) {
             if (raw in staleIds) {
                 remaining.remove(raw)
                 if (!persistNetIdJournal(KEY_SWITCH_DISABLED, remaining)) allOk = false
-                parts.add("forgetDeleted($raw)=>ok")
+                parts.add("dropMissingConfig($raw)=>ok")
                 continue
             }
             val id = raw.toInt()

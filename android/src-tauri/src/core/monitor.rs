@@ -535,7 +535,8 @@ async fn monitor_tick_loop(ctx: CoreCtx, interval_ms: u64, gen: u64) {
         // 定时动作常配置在检测静默期/灭屏闲时段(如 23:30 注销、07:40 登录),
         // 放进 run_check_once 会被静默期整拍吞掉。双目标均禁用时函数内部早退
         run_scheduled_actions(&ctx).await;
-        // WiFi 就寝守则:与夜切同时段,动作走 Kotlin(cmd wifi forget/add-network)。
+        // WiFi 就寝守则:与夜切同时段,动作走 Kotlin(WifiManager disableNetwork/disconnect)。
+        // 绝不删除已存配置——保留密码,出窗 enableNetwork 即可原样恢复。
         // 放在分档跳拍之前——到点必须执行,不能因为灭屏/蜂窝被省电档跳过
         run_wifi_curfew(&ctx).await;
         // 间隔热更新:运行中改检测间隔(start_background_check 刷新 desired),
