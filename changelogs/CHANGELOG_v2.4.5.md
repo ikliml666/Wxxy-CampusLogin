@@ -7,6 +7,7 @@
 - **准备窗口**只做非破坏预备：已连放行网络→保持；当前有其它连接（含断开名单，用户仍在合法用网）→预检待命，不断开、不禁用；完全未连接→提前补位连上放行网络，让到点切换零成本。安卓返回可识别的 `prepare` 动作，前端试运行显示「准备中，到点才断开」。
 - **正式窗口**（到点起，inWindow 优先于 preparing）才执行禁用断开名单→断开当前被禁连接→重连放行网络（分钟重试）。
 - 崩溃恢复（收回 `enableNetwork` 连带禁用）不限阶段保留；准备阶段的判定不污染正式窗口，每拍仍以实际状态重新决策。
+- 独立审核补捉的隐蔽缺口：准备窗口无连接补位时，`enableSavedNetwork` 固定 `disableOthers=true` 会连带禁用断开名单网络，而切换后恢复此前硬编码 `keepBlocked=true` 会保留它们到次日——准备阶段从未主动禁用名单，没理由保留。已把切换后恢复的 `keepBlocked` 改为按 `destructiveAllowed(phase)` 传递（准备=false 立即收回、正式=true 保持），并补 `prepare_side_connection_does_not_keep_blocked_networks_disabled` 结构断言（修复前红：实际为 keepBlocked = true）；崩溃恢复入口保持 keepBlocked=true 原状以保留既有禁用状态。同模式测试硬化：core-logic 两个源码断言的「读不到文件就静默 return」改为 `expect`，缺文件即红。
 - 安卓巡检门控 `active = in_window || preparing` 原本就覆盖准备窗口，无需改门控，仅同步注释语义。
 
 **验证**：先红后绿——Kotlin `WifiCurfewPolicyTest` 新增 2 项阶段权限用例（红：Unresolved reference Phase/phase/destructiveAllowed/prepareConnectAllowed），core-logic 新增结构断言 `prepare_phase_is_structurally_non_destructive`（红：准备窗口缺少「有连接不打断」的早退判定；锁定准备早退必须先于禁用名单、且禁用受 destructiveAllowed 门控），桌面 `config::wifi_curfew` 新增 2 项同语义用例（红：E0425）。转绿：Windows lib 752 passed/0 failed/7 ignored（含新增 2）、core-logic 26/26、Kotlin 6/6、安卓前端 68/68 与 tsc exit 0、`cargo check --target aarch64-linux-android --all-targets` exit 0。准备窗口因切换时刻固定 23:00、白天无法真机落入，其行为由纯函数与结构断言覆盖；正式窗口链路走真机复验。

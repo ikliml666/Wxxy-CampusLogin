@@ -49,9 +49,7 @@ mod tests {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
             "../plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
         );
-        let Ok(src) = std::fs::read_to_string(path) else {
-            return;
-        };
+        let src = std::fs::read_to_string(path).expect("必须能读取 WifiCurfewRunner.kt");
         // 准备窗口的有连接早退必须出现在断开名单禁用之前，否则准备阶段会提前断网
         let prepare_return = src
             .find("prepareConnectAllowed(current)")
@@ -75,13 +73,33 @@ mod tests {
     }
 
     #[test]
+    fn prepare_side_connection_does_not_keep_blocked_networks_disabled() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
+            "../plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
+        );
+        let src = std::fs::read_to_string(path).expect("必须能读取 WifiCurfewRunner.kt");
+        // 切换/补位后的恢复调用（在 enableNetwork 循环之后）若硬编码 keepBlocked=true，
+        // 准备窗口补位时 enableNetwork(disableOthers=true) 连带禁用的断开名单网络
+        // 会被保留到次日——准备阶段从未主动禁用名单，必须立即收回。
+        let loop_start = src.find("for (id in entry.netIds)").expect("缺少多 netId 切换循环");
+        let after_loop = &src[loop_start..];
+        let recover = after_loop
+            .find("recoverSwitchDisabled(blockedIds, keepBlocked = ")
+            .expect("缺少切换后的连带禁用恢复");
+        let call = &after_loop[recover..];
+        assert!(
+            call.starts_with("recoverSwitchDisabled(blockedIds, keepBlocked = WifiCurfewPolicy.destructiveAllowed(phase)"),
+            "切换后恢复的 keepBlocked 必须按 destructiveAllowed(phase) 传：准备阶段不得保留断开名单的连带禁用，实际为: {}",
+            &call[..call.find(')').unwrap_or(120).min(call.len())]
+        );
+    }
+
+    #[test]
     fn switch_target_leaves_wal_only_after_connection_confirmation() {
         let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(
             "../plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
         );
-        let Ok(src) = std::fs::read_to_string(path) else {
-            return;
-        };
+        let src = std::fs::read_to_string(path).expect("必须能读取 WifiCurfewRunner.kt");
         let start = src.find("for (id in entry.netIds)").expect("缺少多 netId 切换循环");
         let block = &src[start..];
         let end = block.find("recoverSwitchDisabled(").expect("缺少切换后恢复");

@@ -574,7 +574,7 @@ async fn run_wifi_curfew(ctx: &CoreCtx) {
     };
     // 与桌面 monitor::wifi_curfew::tick 同口径：提前准备窗口内也要跑。
     // 准备窗口只做非破坏预备（预检/未连接时补位），正式窗口才禁用名单与断开。
-    // 只有窗口内才跑，白天靠早退省掉一次 Shizuku 跨进程调用。
+    // 仅正式窗口与准备窗口内才跑，白天靠早退省掉一次 Shizuku 跨进程调用。
     let now = chrono::Local::now();
     let weekday = chrono::Datelike::weekday(&now).num_days_from_sunday();
     let now_minutes = now.hour() * 60 + now.minute();
