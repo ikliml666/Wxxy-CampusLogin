@@ -10,7 +10,7 @@
 
 **验证**：`tauri android build` 结束后两文件哈希不再变化（还原生效）、Local `pwsh android/build-apk.ps1` 构建成功并输出 `签名校验通过` + 22.83 MB APK、构建后 `git status` 干净；相对路径版 `./gradlew projects` 正确识别全部 8 个 Gradle 工程。
 
-**已知限制**：worktree 深层路径（`.agents/worktrees/feat/sess-session-<id>/`）下 AIDL 编译会失败——`aidl.exe` 对 `-o`/`-d` 参数路径不遵守长路径 API，超出 260 字符即报 `AidlCompile$AidlCompileRunnable ... ProcessException`（本机已启用 `LongPathsEnabled=1` 与 `core.longpaths=true`，仍不生效）。worktree 内的 APK 构建需短路径映射或短根目录；日常构建在仓库根（Local）执行不受影响。
+**已知限制**：worktree 深层路径（`.agents/worktrees/feat/sess-session-<id>/`）下 AIDL 编译会失败——`aidl.exe` 对 `-o`/`-d` 参数路径不遵守长路径 API，超出 260 字符即报 `AidlCompile$AidlCompileRunnable ... ProcessException`（本机已启用 `LongPathsEnabled=1` 与 `core.longpaths=true`，仍不生效）。因此 worktree 只承担代码改动与不依赖 AIDL 的验证，**APK 构建统一在仓库根（Local）执行**（路径短，一次成功）；不引入短路径映射后，这条路被明确保留为唯一构建入口。
 
 ### WiFi 就寝守则准备/执行阶段职责分层（2026-12-06，分支 feat/sess-session-6f77--wifi-curfew-multinet-wal）
 
