@@ -6,6 +6,7 @@ source_files:
   - android/plugins/keystore/src/lib.rs
   - android/build-apk.template.ps1
   - android/build-frontend.ps1
+  - android/build-apk.ps1
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_plugins_keystore.md
@@ -17,6 +18,8 @@ fsoft_page: android_plugins_keystore.md
 `android_plugins_keystore` 是 CampusLogin Android 端的**原生加密原语插件**,crate 名为 `tauri-plugin-campus-keystore`(见 `android/plugins/keystore/Cargo.toml`)。它通过 Tauri 2 的移动插件桥接,把 Rust 侧的加解密调用转发到 Android 原生层,使用 **AndroidKeyStore + AES-256-GCM** 完成密码等敏感凭据的落盘加密与读出解密。
 
 其核心设计目标是**与桌面端 DPAPI 同构**(见 `src/lib.rs` 的注释):桌面 Windows 端使用 `dpapi.encrypt` / `dpapi.decrypt` 保护账户密码,Android 端则用本插件提供等价的「明文落盘前自动加密、读出后自动解密」能力,上层业务(账户管理命令)对加解密细节完全无感知。
+
+除插件本体外,本模块还收纳安卓端的一键打包脚本 `android/build-apk.ps1`(前端构建 + aarch64 交叉编译打包 + 生成文件还原 + 签名校验),详见「构建与集成」一节。
 
 ## 架构概览
 
@@ -38,6 +41,7 @@ flowchart TD
 |------|------|----------|------|
 | Rust 门面 | `android/plugins/keystore/src/lib.rs` | `CampusKeystore`、`CampusKeystoreExt`、`init` | 注册插件、暴露类型安全的 `encrypt`/`decrypt` 方法、反序列化原生返回 |
 | Kotlin 实现 | `android/plugins/keystore/android/.../KeystorePlugin.kt` | `KeystorePlugin`、`EncryptArgs`、`DecryptArgs` | 获取/生成主密钥、执行 AES-GCM 加解密、组装返回结果 |
+| 打包脚本 | `android/build-apk.ps1` | `build-apk.ps1`、`Restore-TauriAndroidGeneratedFiles` | 一键完成前端构建、aarch64 交叉编译打包、生成文件还原与签名校验(详见「构建与集成」) |
 
 ## Rust 侧门面(`src/lib.rs`)
 
@@ -97,6 +101,25 @@ sequenceDiagram
 - **构建脚本**:`android/plugins/keystore/build.rs` 通过 `tauri_plugin::Builder::new(&["encrypt","decrypt"]).android_path("android")` 在编译期生成命令绑定。
 - **Gradle**:`android/plugins/keystore/android/build.gradle.kts` 以 `com.android.library` 打包,Kotlin/JVM 目标 17,`minSdk = 24`、`compileSdk = 36`,命名空间 `com.campuslogin.plugin.keystore`。
 - **应用装配**:Android 主程序 `android/src-tauri/src/lib.rs::run` 在 `#[cfg(mobile)]` 下调用 `.plugin(tauri_plugin_campus_keystore::init())` 完成挂载(与 `network-bind`、`foreground-service` 插件并列)。
+
+### Android 一键打包脚本(`android/build-apk.ps1`)
+
+`android/build-apk.ps1` 是本模块新增的**入库打包脚本**,与本插件同属本模块的构建侧资产;它把「前端构建 + Rust 交叉编译 + APK 打包 + 签名确认」串成一条命令,与 `make-release.ps1`(Windows 发布资产)完全分开、互不调用。用法:`pwsh android/build-apk.ps1 [-SkipFrontend]`。
+
+| 步骤 | 行为 |
+|------|------|
+| 编码 | 把 `Console.OutputEncoding` / `OutputEncoding` 设为 UTF-8,避免 `chcp 936` 终端把子进程输出的 `✓` 显示成 `?` |
+| 编译缓存 | dot-source `scripts/project-build-cache.ps1`,执行 `Use-ProjectBuildCache -Target android` 与 `Use-ProjectMSVC`,Cargo/Gradle/npm/临时目录统一落仓库 `target-tmp` |
+| `JAVA_HOME` | 优先取环境变量;未设置时按「Android Studio 内嵌 `jbr` → `%LOCALAPPDATA%\Android\jdk` 下的 JDK」探测,不写死本机绝对路径;最终校验 `bin\java.exe` 存在(需 JDK 17)并前置到 `PATH` |
+| 前端(除非 `-SkipFrontend`) | 仅当 `android/frontend/node_modules` 缺失才执行 `npm install`,随后**每次**执行 `npx vite build`(Tauri CLI 不会自行构建前端,跳过会把旧页面打进 APK) |
+| 清理旧包 | 先删除 `src-tauri/gen/android/app/build/outputs/apk/universal/release/*.apk`,避免 gradle 判 up-to-date 时误把旧包当成新产物 |
+| 打包 | `node ..\tauri-app\node_modules\@tauri-apps\cli\tauri.js android build --target aarch64 --apk` |
+| 还原生成文件 | 构建结束(含失败)后调用 `Restore-TauriAndroidGeneratedFiles`,对 `android/src-tauri/gen/android/tauri.settings.gradle` 与 `app/tauri.build.gradle.kts` 这两个**已跟踪**文件执行 `git checkout --`,把 CLI 写回的绝对路径与被截断的插件清单还原成入库形态 |
+| 签名确认 | 取 SDK `build-tools` 中最新的 `apksigner` 执行 `verify --print-certs`;已签名(gradle `release` 的 `signingConfig`)直接放行,仅当确实未签名时才补 `zipalign -f -p 4` + `apksigner sign --ks ~/.android/debug.keystore`(口令 `android`) |
+
+产物固定为 `android/src-tauri/gen/android/app/build/outputs/apk/universal/release/Wxxy-CampusLogin_<版本>.apk`,脚本最后打印其绝对路径与体积(MB)。构建链的其余细节(签名策略、`tauri.settings.gradle` 入库形态、CI 交叉编译门禁)见 [build_deployment_configuration_android_build](build-deployment-configuration-android-build.md)。
+
+仓库中另有同一流程的受控模板 `android/build-apk.template.ps1`,与入库脚本有三处差异:模板要求使用者预先设置 `JAVA_HOME`(不自动探测)、前端步骤改调 `android/build-frontend.ps1`(每次 `npm ci` 后 `npm run build`,内含 `tsc --noEmit` 类型门禁,而非内联 `npm install` + `npx vite build`)、且不含构建后的生成文件还原。
 
 ## 与其它模块的关系
 

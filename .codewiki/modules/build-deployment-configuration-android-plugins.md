@@ -220,6 +220,7 @@ apply from: 'tauri.settings.gradle'
 - `include` + `projectDir = new File(...)` 把三个手写 library 模块挂进 Gradle 构建图；相对路径 `../../../plugins/...` 从 `gen/android/` 出发回到仓库根的 `android/plugins/`。
 - 同文件还持久声明了两个**官方插件**（`tauri-plugin-biometric`、`tauri-plugin-opener`），其 `projectDir` 指向本机 cargo registry 缓存（`C:/Users/ik/.cargo/registry/...`）——升级 tauri 版本时需同步校对这些版本号路径。
 - 三个手写插件的 `include` 现在**不再是彼此独立**：`network-bind` 的 `build.gradle.kts` 依赖 `:tauri-plugin-campus-monitor-service`（见上节），因此这三条 include 必须同时存在，缺任何一条都会在配置阶段直接失败。
+- `apply from: 'tauri.settings.gradle'` 引用的生成文件同样纳入版本控制，但其 `projectDir` 已被改写为**相对本文件目录**的路径（官方插件指向仓库内 `target-tmp/cargo-home/registry/...`，手写插件指向 `../../../plugins/*/android`）；入库形态下它还额外 include 了 `:tauri-android` 与官方 `tauri-plugin-notification`（后者只在生成文件里出现，手写 `settings.gradle` 与 `app/build.gradle.kts` 都不单独声明）；`android/build-apk.ps1` 在 `tauri android build` 结束后从 git 还原该文件与 `app/tauri.build.gradle.kts`，避免 CLI 写回的绝对路径与残缺清单留在工作区。
 
 ### 应用模块依赖（`gen/android/app/build.gradle.kts`）
 

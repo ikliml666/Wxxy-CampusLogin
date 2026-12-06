@@ -66,6 +66,7 @@ source_files:
   - .github/workflows/quality.yml
   - scripts/project-build-cache.ps1
   - tauri-app/src-tauri/src/app/entry.rs
+  - android/src-tauri/gen/android/tauri.settings.gradle
 tags: []
 generated_by: fsoft-native
 fsoft_page: build_deployment_configuration.md
@@ -110,10 +111,12 @@ flowchart TD
         AFE["frontend/package.json + vite.config.ts<br/>React 19 + Vite 6（:5174）"]
         ATS["src-tauri/Cargo.toml<br/>crate campus-login-android<br/>workspace 根：profile.release 在此生效"]
         AG["gen/android/*.gradle.kts<br/>AGP 8.11 + release 签名 + APK 命名"]
+        TSG["gen/android/tauri.settings.gradle<br/>CLI 生成的 include/projectDir<br/>相对路径 + git 还原"]
         AFE -->|tsc --noEmit && vite build| ADIST["frontend/dist"]
         ADIST -->|assets| AAPK["Wxxy-CampusLogin_&lt;version&gt;.apk<br/>minSdk 29 / targetSdk 36"]
         ATS -->|cargo apk / gradle rust task| AAPK
         AG --> AAPK
+        TSG --> AG
     end
 
     subgraph PLUGINS["安卓手写插件（android/plugins/）"]
@@ -152,6 +155,7 @@ flowchart TD
 | 无头登录核心为独立 bin | `Cargo.toml` 的 `[[bin]] campus-login-core` + `default-run` | SYSTEM 计划任务在 Windows 未登录桌面时拉起，复用 lib 的纯函数，不依赖 Tauri 运行时；`tauri.conf.json` 的 `beforeBundleCommand` 编译它并拷入 `binaries/` 占位路径 |
 | 安卓 release 档在 workspace 根声明 | `android/src-tauri/Cargo.toml` 的 `[profile.release]`（fat LTO、codegen-units=1、strip） | path 依赖不会继承桌面 crate 的 profile；不声明则 `.so` 体积近两倍 |
 | 手写插件 include 持久化 | `android/src-tauri/gen/android/settings.gradle` | Tauri CLI 每次重生成 `tauri.settings.gradle` 且会漏掉 path 依赖插件，曾导致 `ClassNotFoundException` |
+| 生成文件也纳入版本控制 | `android/src-tauri/gen/android/tauri.settings.gradle` | CLI 会把 `projectDir` 写成开发机绝对路径、并把依赖截成当次已解析的子集；此文件把路径改写为相对本文件目录（`../../../plugins/*/android` 与 `../../../../target-tmp/cargo-home/registry/src/index.crates.io-1949cf8c6b5b557f/<crate>-<ver>/android` 等 registry 路径），使新克隆与 CI 可用；`android/build-apk.ps1` 在构建结束（含失败）后从 git 还原本文件（连同 `app/tauri.build.gradle.kts`），工作区保持干净 |
 | release 包即用 debug.keystore 签名 | `gen/android/app/build.gradle.kts` 的 `signingConfigs` | 个人分发；构建产出即发布物，免去 zipalign/apksigner 后处理 |
 | 编译期绑定 P 核 | `scripts/cargo-pcore.ps1` | 混合架构（P 核 + E 核）CPU 上调度器会把 rustc 线程派到 E 核；包装脚本设 affinity + `CARGO_BUILD_JOBS`，无需在每个 crate 目录放 `.cargo/config.toml` |
 | 安卓 Rust 侧由 CI 交叉编译兜底 | `.github/workflows/quality.yml` 的 `android-rust-cross` job | `cargo check --target aarch64-linux-android --all-targets` 在 Windows runner 上借助 NDK 27.0.12077973（API 29）完成编译期验证，不依赖本地装好 Android 工具链，也不跑 Gradle 打包 |
@@ -176,7 +180,7 @@ flowchart TD
 ### 3. 安卓端构建链（[build_deployment_configuration_android_build.md](build-deployment-configuration-android-build.md)）
 - `android/frontend/`：`package.json`（`build` = `tsc --noEmit && vite build`，比桌面多一道类型门禁；含 `@vladmandic/human` 人脸推理依赖）、`vite.config.ts`（端口 5174）、`vite.mock.config.ts`（端口 5176 + 竖屏居中样式注入）。
 - `android/src-tauri/`：workspace 根 `Cargo.toml`（path 依赖共享核、三个手写插件、biometric/opener 官方插件、fat LTO）、极简 `build.rs`。
-- `gen/android/` Gradle 体系：根 `build.gradle.kts`（AGP 8.11.0 + Kotlin 1.9.25 classpath）、`buildSrc` 的 `rust` 插件、`app/build.gradle.kts`（namespace `com.campuslogin.client`、minSdk 29、release minify + 签名、产物命名）、`settings.gradle` 插件 include 清单。
+- `gen/android/` Gradle 体系：根 `build.gradle.kts`（AGP 8.11.0 + Kotlin 1.9.25 classpath）、`buildSrc` 的 `rust` 插件、`app/build.gradle.kts`（namespace `com.campuslogin.client`、minSdk 29、release minify + 签名、产物命名）、`settings.gradle` 插件 include 清单，以及 CLI 生成但纳入版本控制的 `tauri.settings.gradle`（include `:tauri-android`、官方 biometric/notification/opener 与三个手写插件；`projectDir` 改为相对路径，构建后由 `build-apk.ps1` 从 git 还原）。
 
 ### 4. 安卓手写插件工程（[build_deployment_configuration_android_plugins.md](build-deployment-configuration-android-plugins.md)）
 - 三个插件（`foreground-service` / `keystore` / `network-bind`）的统一脚手架模式：`Cargo.toml`（`links` + `tauri-plugin` build 依赖）、`build.rs`（`COMMANDS` 常量 + `tauri_plugin::Builder`）、`android/build.gradle.kts`（AGP library、compileSdk 36、minSdk 24、依赖 `project(":tauri-android")`）。
@@ -218,6 +222,7 @@ sequenceDiagram
     Gradle->>Cargo: rust 插件 → cargo build（fat LTO / strip）
     Gradle->>Gradle: 合入前端 dist + 三个手写插件 AAR
     Gradle-->>Dev: Wxxy-CampusLogin_2.4.3.apk（debug.keystore 签名）
+    Note over Gradle: tauri android build 会重写 gen/android/tauri.settings.gradle<br/>android/build-apk.ps1 结束后从 git 还原为相对路径版本
 ```
 
 ---
