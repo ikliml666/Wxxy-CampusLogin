@@ -74,14 +74,14 @@ class WifiCurfewRunner(private val context: Context) {
         val restoreStart = normalizeRestoreStart(cfg.optInt("restoreStart", 0))
         val weakRssi = cfg.optInt("weakRssi", 0)
         val inWindow = force || inCurfewWindow(restoreStart)
-        // 提前准备窗口：切换时刻前 prepareLead 分钟内先探明并切到放行网络，
-        // 到点只需断开/补出站。真窗口内的动作顺序不变
         val preparing = !inWindow && inPrepareWindow(restoreStart, cfg.optInt("prepareLead", 0))
+        // 准备与执行共用时段判定，但动作权限按阶段分开：准备只做非破坏预备
+        val phase = WifiCurfewPolicy.phase(inWindow, preparing)
         val channel = CurfewChannel.name(cfg.optString("channel", "auto"))
         // 试运行：只判定会做什么、为什么切换会失败，不真的动 WiFi
         val dryRun = cfg.optBoolean("dryRun", false)
 
-        if (!enabled || !(inWindow || preparing)) {
+        if (!enabled || phase == WifiCurfewPolicy.Phase.OUTSIDE) {
             if (dryRun) {
                 return result("would-restore").put("channel", channel).put("currentSsid", currentSsid()).toString()
             }
@@ -93,6 +93,19 @@ class WifiCurfewRunner(private val context: Context) {
                 checkWeakSignal(weakRssi, channel)?.let { return it }
             }
             return restored
+        }
+
+        // 准备窗口只做非破坏预备：已连放行→保持；有其它连接（含断开名单，用户仍在
+        // 合法用网）→预检待命，不断开、不禁用；完全未连接→落入下方补位连接。
+        if (phase == WifiCurfewPolicy.Phase.PREPARE) {
+            val current = currentSsid()
+            if (current.isNotEmpty() && allowed.any { it.equals(current, ignoreCase = true) }) {
+                return result(if (dryRun) "would-keep" else "keep").put("channel", channel)
+                    .put("currentSsid", current).toString()
+            }
+            if (!WifiCurfewPolicy.prepareConnectAllowed(current)) {
+                return result("prepare").put("channel", channel).put("currentSsid", current).toString()
+            }
         }
 
         // 旧版本可能把整片 WiFi 关掉；现在只断开连接，先迁移旧的硬件关闭状态。
@@ -109,8 +122,11 @@ class WifiCurfewRunner(private val context: Context) {
         val blockedIds = blockedNetIds(saved, excluded, allowed)
         if (!dryRun && canEnable) {
             // 上次 enableNetwork(..., true) 若在确认或恢复阶段崩溃，先按持久日志
-            // 收回连带禁用；名单内网络继续保持禁用，其余网络立即恢复自动连接。
+            // 收回连带禁用；崩溃恢复不限阶段，名单内网络继续保持禁用。
             recoverSwitchDisabled(blockedIds, keepBlocked = true, validNetIds)?.let { tried.add(it.detail) }
+        }
+        // 禁用断开名单只在正式窗口执行；准备窗口绝不动用户正在用的网络
+        if (WifiCurfewPolicy.destructiveAllowed(phase) && !dryRun && canEnable) {
             disableBlockedNetworks(saved, excluded, allowed)?.let { tried.add(it.detail) }
         }
 

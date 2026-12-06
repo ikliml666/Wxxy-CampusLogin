@@ -39,6 +39,35 @@ pub fn in_prepare_window(weekday: u32, now_minutes: u32, lead: u32, restore_star
         .is_some_and(|switch_at| now_minutes < switch_at && now_minutes >= switch_at.saturating_sub(lead))
 }
 
+/// 窗口阶段：准备与正式执行共用时段判定，但动作权限按阶段分开。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CurfewPhase {
+    Outside,
+    Prepare,
+    Active,
+}
+
+/// 到点那一刻起由正式窗口接管：in_window 优先于 preparing。
+pub fn curfew_phase(in_window: bool, preparing: bool) -> CurfewPhase {
+    if in_window {
+        CurfewPhase::Active
+    } else if preparing {
+        CurfewPhase::Prepare
+    } else {
+        CurfewPhase::Outside
+    }
+}
+
+/// 禁用断开名单、断开当前连接只在正式窗口允许；准备窗口绝不做破坏性动作。
+pub fn destructive_allowed(phase: CurfewPhase) -> bool {
+    phase == CurfewPhase::Active
+}
+
+/// 准备窗口只在完全未连接时提前补位连放行网络；有连接（含断开名单）一律不打断。
+pub fn prepare_connect_allowed(current: Option<&str>) -> bool {
+    current.map_or(true, |ssid| ssid.is_empty())
+}
+
 /// 该 SSID 是否在放行名单里（就寝时段保留它、并作为断开后的切换目标）。
 pub fn ssid_allowed(allowed: &[String], ssid: &str) -> bool {
     allowed
@@ -85,6 +114,28 @@ mod tests {
         // 周五 23:30 切换 → 22:30 进入
         assert!(in_prepare_window(5, 22 * 60 + 30, 60, 0));
         assert!(!in_prepare_window(5, 22 * 60 + 29, 60, 0));
+    }
+
+    #[test]
+    fn prepare_phase_never_runs_destructive_actions() {
+        // 准备与执行的关系：in_window 优先于 preparing（到点那一刻起就是正式窗口）
+        assert_eq!(curfew_phase(true, false), CurfewPhase::Active);
+        assert_eq!(curfew_phase(true, true), CurfewPhase::Active);
+        assert_eq!(curfew_phase(false, true), CurfewPhase::Prepare);
+        assert_eq!(curfew_phase(false, false), CurfewPhase::Outside);
+        // 禁用断开名单、断开当前连接只在正式窗口允许
+        assert!(destructive_allowed(CurfewPhase::Active));
+        assert!(!destructive_allowed(CurfewPhase::Prepare));
+        assert!(!destructive_allowed(CurfewPhase::Outside));
+    }
+
+    #[test]
+    fn prepare_connects_only_when_nothing_is_connected() {
+        // 用户正在用网（含断开名单网络）时准备阶段不打断；完全未连接才提前补位
+        assert!(prepare_connect_allowed(None));
+        assert!(prepare_connect_allowed(Some("")));
+        assert!(!prepare_connect_allowed(Some("i-wxxy")));
+        assert!(!prepare_connect_allowed(Some("kiku-5G")));
     }
 
     #[test]

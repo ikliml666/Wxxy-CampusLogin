@@ -381,6 +381,7 @@
     "wifiCurfewSwitchTo": "会切到「{{name}}」",
     "wifiCurfewWillOff": "会断开 WiFi",
     "wifiCurfewWillRestore": "窗口外，不动作",
+    "wifiCurfewPrepareIdle": "准备中，到点才断开",
     "wifiCurfewAllowedDesc": "就寝时段优先切到这些网络，切换使用系统已保存的凭据，不需要密码",
     "wifiCurfewInOtherList": "在另一名单",
     "wifiCurfewWeakSignal": "弱信号断开",

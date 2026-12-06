@@ -477,19 +477,22 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
         now_minutes,
         config.night_restore_minutes,
     );
-    // 提前准备：切换时刻前 night_prepare_minutes 分钟内就先动手，让到点那一刻
-    // 只差出站与跃点。出站切换本身仍按原时刻执行（见 monitor::scheduled）
+    // 提前准备：切换时刻前 night_prepare_minutes 分钟内进入准备窗口。
+    // 准备与执行共用时段判定，但动作权限按阶段分开（见 config::wifi_curfew::CurfewPhase）。
+    // 出站切换本身仍按原时刻执行（见 monitor::scheduled）
     let preparing = crate::config::wifi_curfew::in_prepare_window(
         weekday,
         now_minutes,
         config.night_prepare_minutes,
         config.night_restore_minutes,
     );
-    let active = config.enable_wifi_curfew && (in_window || preparing);
-    if preparing && !in_window {
+    let phase = crate::config::wifi_curfew::curfew_phase(in_window, preparing);
+    let active =
+        config.enable_wifi_curfew && phase != crate::config::wifi_curfew::CurfewPhase::Outside;
+    if phase == crate::config::wifi_curfew::CurfewPhase::Prepare {
         crate::log_info!(
             "wifi_curfew",
-            "就寝守则: 进入提前准备窗口（切换前 {} 分钟），先把 WLAN 切到放行网络",
+            "就寝守则: 进入提前准备窗口（切换前 {} 分钟）：预检放行网络，未连接时提前补位，不打断当前连接",
             crate::config::wifi_curfew::prepare_lead_minutes(config.night_prepare_minutes)
         );
     }
@@ -514,7 +517,14 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
             return;
         }
     };
-    for ssid in &profiles {
+    // 禁用断开名单（改手动连接）只在正式窗口执行；准备窗口绝不动用户正在用的网络。
+    // 阶段门控用空切片表达：准备窗口不进入任何 manual 化迭代
+    let profiles_to_block: &[String] = if crate::config::wifi_curfew::destructive_allowed(phase) {
+        &profiles
+    } else {
+        &[]
+    };
+    for ssid in profiles_to_block {
         if !crate::config::wifi_curfew::ssid_blocked(
             &config.wifi_curfew_excluded,
             &config.wifi_curfew_allowed,
@@ -584,6 +594,17 @@ pub fn tick(app_handle: &AppHandle, config: &Config, weekday: u32, now_minutes: 
         // 已连放行网络：窗口目标达成，切换轮转与失败记录归零——之后网络掉线
         // 再进来，每个候选都还有完整的尝试机会
         reset_connect_state();
+        return;
+    }
+    // 准备窗口：有连接（含断开名单，用户仍在合法用网）时不打断，仅预检待命；
+    // 完全未连接时才落入下方补位连接，让到点切换零成本。
+    if phase == crate::config::wifi_curfew::CurfewPhase::Prepare
+        && !crate::config::wifi_curfew::prepare_connect_allowed(current.as_deref())
+    {
+        crate::log_debug!(
+            "wifi_curfew",
+            "准备窗口: 当前仍有连接，仅预检待命，到点才断开"
+        );
         return;
     }
     // 上一拍发过连接请求却仍没连上放行网络：短暂冷却，下一分钟重试
