@@ -113,4 +113,29 @@ mod tests {
             "确认前移除 WAL 会让后续 enableNetwork(true) 永久禁用前一个 netId"
         );
     }
+    #[test]
+    fn curfew_probe_payload_carries_prepare_lead() {
+        let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../frontend/src/network/NetworkPanel.tsx");
+        let src = std::fs::read_to_string(path).expect("必须能读取 NetworkPanel.tsx");
+        // 试运行（更新界面状态行）与立即执行必须发同一份配置。此前 probe 单独构
+        // 造 payload 且漏了 prepareLead，Kotlin 收到 0 后准备窗口里也一律判成
+        // OUTSIDE，界面永远显示「窗口外，不动作」，把真实阶段完全藏了起来。
+        let builder = src
+            .find("const buildCurfewPayload = useCallback")
+            .expect("试运行与立即执行必须共用 buildCurfewPayload，避免字段各自漂移");
+        let block = &src[builder..];
+        let end = block
+            .find("const runCurfewNow")
+            .expect("buildCurfewPayload 应紧邻 runCurfewNow");
+        let builder_body = &block[..end];
+        assert!(
+            builder_body.contains("prepareLead: config.nightPrepareMinutes"),
+            "共享 payload 必须带 prepareLead，否则准备阶段在界面上一律显示为窗口外"
+        );
+        assert!(
+            !block[end..].contains("JSON.stringify({\n        enabled:"),
+            "runCurfewNow/probe 不得再各自拼 payload，否则新增字段还会漏"
+        );
+    }
 }

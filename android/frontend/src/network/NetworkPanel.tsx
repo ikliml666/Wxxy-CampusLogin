@@ -536,10 +536,11 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
   const [curfewProbe, setCurfewProbe] = useState<Record<string, unknown> | null>(null)
   const [curfewTestRunning, setCurfewTestRunning] = useState(false)
   const [curfewTestResult, setCurfewTestResult] = useState<Record<string, unknown> | null>(null)
-  const runCurfewNow = useCallback(async () => {
-    setCurfewTestRunning(true)
-    try {
-      const payload = JSON.stringify({
+  // 试运行与立即执行必须发同一份配置：此前 probe 漏了 prepareLead，Kotlin 按 0
+  // 处理，准备窗口里也永远判成「窗口外，不动作」，界面把真实阶段藏了起来。
+  const buildCurfewPayload = useCallback(
+    (extra: Record<string, unknown> = {}) =>
+      JSON.stringify({
         enabled: config.enableWifiCurfew,
         excluded: config.wifiCurfewExcluded,
         allowed: config.wifiCurfewAllowed,
@@ -547,7 +548,14 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
         prepareLead: config.nightPrepareMinutes,
         weakRssi: config.wifiCurfewWeakRssi ?? 0,
         channel: config.wifiCurfewChannel ?? 'auto',
-      })
+        ...extra,
+      }),
+    [config.enableWifiCurfew, config.wifiCurfewExcluded, config.wifiCurfewAllowed, config.nightRestoreMinutes, config.nightPrepareMinutes, config.wifiCurfewWeakRssi, config.wifiCurfewChannel]
+  )
+  const runCurfewNow = useCallback(async () => {
+    setCurfewTestRunning(true)
+    try {
+      const payload = buildCurfewPayload()
       const result = await ipc.testWifiCurfew(payload, true)
       setCurfewTestResult(result)
       useLogToastStore.getState().addToast(
@@ -561,20 +569,12 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
     } finally {
       if (mountedRef.current) setCurfewTestRunning(false)
     }
-  }, [ipc, t, config.enableWifiCurfew, config.wifiCurfewExcluded, config.wifiCurfewAllowed, config.nightRestoreMinutes, config.nightPrepareMinutes, config.wifiCurfewWeakRssi, config.wifiCurfewChannel])
+  }, [ipc, t, buildCurfewPayload])
   useEffect(() => {
     let disposed = false
     let cancelled = false
     const probe = async () => {
-      const payload = JSON.stringify({
-        enabled: config.enableWifiCurfew,
-        excluded: config.wifiCurfewExcluded,
-        allowed: config.wifiCurfewAllowed,
-        restoreStart: config.nightRestoreMinutes,
-        weakRssi: config.wifiCurfewWeakRssi ?? 0,
-        channel: config.wifiCurfewChannel ?? 'auto',
-        dryRun: true,
-      })
+      const payload = buildCurfewPayload({ dryRun: true })
       try {
         const result = isBrowserPreview()
           ? mockCurfewProbe({
@@ -595,7 +595,7 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
       disposed = true
       cancelled = true
     }
-  }, [ipc, config.enableWifiCurfew, config.wifiCurfewExcluded, config.wifiCurfewAllowed, config.nightRestoreMinutes, config.wifiCurfewWeakRssi, config.wifiCurfewChannel])
+  }, [ipc, buildCurfewPayload])
 
   // hostname 模式应用前先测 DoT 主机 853 连通性：不通的主机写进系统会让 DNS
   // 解析整体瘫痪（比关闭还糟）；off/auto 与系统语义无关，无需预检。
