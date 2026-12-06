@@ -196,8 +196,9 @@ class WifiCurfewRunner(private val context: Context) {
                     tried.add("「$target」netId=$id 未连上（$out）")
                 }
                 // 不论连接成功与否都立即收回 disableOthers 的副作用，不再把
-                // 全部网络禁用整个夜间。名单内网络仍由 KEY_BLOCKED_NET 保持禁用。
-                recoverSwitchDisabled(blockedIds, keepBlocked = true, validNetIds)?.let { tried.add(it.detail) }
+                // 全部网络禁用整个夜间。名单内网络只在正式窗口保持禁用：准备窗口的
+                // 补位连接同样会连带禁用名单，但准备阶段从未主动禁用它们，必须收回。
+                recoverSwitchDisabled(blockedIds, keepBlocked = WifiCurfewPolicy.destructiveAllowed(phase), validNetIds)?.let { tried.add(it.detail) }
                 if (connected) {
                     return result("connect").put("channel", channel).put("target", target)
                         .put("currentSsid", current).put("tried", JSONArray(tried)).toString()

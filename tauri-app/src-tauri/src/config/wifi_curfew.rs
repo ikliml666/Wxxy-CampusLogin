@@ -27,9 +27,9 @@ pub fn prepare_lead_minutes(configured: u32) -> u32 {
 /// 是否处于「提前准备」窗口：切换时刻前 `lead` 分钟内（不含切换时刻本身，
 /// 那一刻起由 [`in_curfew_window`] 接管）。
 ///
-/// 这个窗口里做的事是「把 WLAN 先切到放行名单里的可用网络」——无线换网要
-/// 发现、握手、拿到地址，到点才动手往往要空等几十秒；提前切过去，到点只需
-/// 补出站与跃点。
+/// 这个窗口只做非破坏预备：预检放行网络；当前完全未连接时提前补位连上放行
+/// 网络（无线换网要发现、握手、拿到地址，到点才动手往往要空等几十秒）。
+/// 有连接（含断开名单）时一律不打断，禁用名单与断开由正式窗口接管。
 pub fn in_prepare_window(weekday: u32, now_minutes: u32, lead: u32, restore_start: u32) -> bool {
     let lead = prepare_lead_minutes(lead);
     if lead == 0 || in_curfew_window(weekday, now_minutes, restore_start) {
