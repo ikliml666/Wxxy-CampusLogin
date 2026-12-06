@@ -931,4 +931,26 @@ mod tests {
         assert!(!mutated);
         assert!(snapshot.is_empty());
     }
+
+    #[test]
+    fn disconnecting_never_deletes_wlan_profiles_or_passwords() {
+        // 断开只允许把 profile 的连接模式改成 manual（出窗还原回原模式），
+        // 绝不删除 profile——删了用户就得重输 WiFi 密码。
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/src/monitor/wifi_curfew.rs"
+        ))
+        .expect("必须能读取 wifi_curfew.rs");
+        for banned in [
+            "WlanDeleteProfile",
+            "DeleteProfile",
+            "delete_profile",
+            "remove_profile",
+        ] {
+            assert!(
+                !src.contains(banned),
+                "出现 {banned}：就寝守则不得删除 WLAN profile（会丢密码），只允许改连接模式"
+            );
+        }
+    }
 }
