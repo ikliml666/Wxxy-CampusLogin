@@ -35,7 +35,17 @@ pub struct WindowGeometry {
     /// 旧版落盘文件无此字段，按 false 处理。
     #[serde(default)]
     pub maximized: bool,
+    /// 落盘时生效的默认窗口布局代次。默认窗口尺寸/落位改版时递增，
+    /// 旧代次几何直接作废、回落到新的配置默认窗口——否则改小默认尺寸后，
+    /// 老用户永远被旧记忆锁在旧尺寸与旧位置上，新默认一次都不生效。
+    /// 旧版落盘文件无此字段，按 0 处理（必然不等于当前代次）。
+    #[serde(default)]
+    pub layout: u32,
 }
+
+/// 默认窗口布局代次：改 tauri.conf.json 的默认窗口尺寸/落位方式时 +1。
+/// 1 = 1360×768 居中；2 = 1360×720 居中（2026-12-06 窗口收敛）。
+pub const GEOMETRY_LAYOUT_GENERATION: u32 = 2;
 
 pub fn is_lightweight_active() -> bool {
     LIGHTWEIGHT_ACTIVE.load(Ordering::Acquire)
@@ -76,6 +86,7 @@ pub fn capture_geometry(window: &tauri::WebviewWindow) {
         width: size.width as f64,
         height: size.height as f64,
         maximized: window.is_maximized().unwrap_or(false),
+        layout: GEOMETRY_LAYOUT_GENERATION,
     };
     if let Ok(mut g) = GEOMETRY.lock() {
         if let Some(next) = next_geometry(*g, captured) {
@@ -200,17 +211,36 @@ pub fn save_geometry(app: &tauri::AppHandle) {
     }
 }
 
-/// 读取上次落盘的几何。文件不存在（首次启动）返回 None；损坏时告警并回退居中。
+/// 读取上次落盘的几何。文件不存在（首次启动）返回 None；损坏、或来自
+/// 旧布局代次（默认窗口已改版）时告警并回退居中默认。
 pub fn load_geometry(app: &tauri::AppHandle) -> Option<WindowGeometry> {
     let dir = crate::config::persist::get_data_dir(app);
     let body = std::fs::read_to_string(geometry_path(&dir)).ok()?;
-    match serde_json::from_str(&body) {
-        Ok(geo) => Some(geo),
+    match serde_json::from_str::<WindowGeometry>(&body) {
+        Ok(geo) if is_current_layout(&geo) => Some(geo),
+        Ok(geo) => {
+            crate::log_info!(
+                "lightweight",
+                "窗口几何来自旧布局代次 {}（当前 {}），回退默认窗口: {}x{} @ ({}, {})",
+                geo.layout,
+                GEOMETRY_LAYOUT_GENERATION,
+                geo.width,
+                geo.height,
+                geo.x,
+                geo.y
+            );
+            None
+        }
         Err(e) => {
             crate::log_warn!("lightweight", "窗口几何文件损坏，回退居中默认: {}", e);
             None
         }
     }
+}
+
+/// 落盘几何是否属于当前默认窗口布局代次（纯函数）
+pub fn is_current_layout(geo: &WindowGeometry) -> bool {
+    geo.layout == GEOMETRY_LAYOUT_GENERATION
 }
 
 /// 几何与任一显示器矩形相交即认为在屏上（纯函数）
@@ -314,8 +344,8 @@ mod tests {
     #[test]
     fn 几何离屏校验_与任一显示器相交即有效() {
         let monitors = vec![(0i32, 0i32, 1920u32, 1080u32), (1920, 0, 1920, 1080)];
-        let on = WindowGeometry { x: 100.0, y: 100.0, width: 1360.0, height: 768.0, maximized: false };
-        let off = WindowGeometry { x: 5000.0, y: 100.0, width: 1360.0, height: 768.0, maximized: false };
+        let on = WindowGeometry { x: 100.0, y: 100.0, width: 1360.0, height: 768.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let off = WindowGeometry { x: 5000.0, y: 100.0, width: 1360.0, height: 768.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(geometry_is_on_screen(&on, &monitors));
         assert!(!geometry_is_on_screen(&off, &monitors));
     }
@@ -329,7 +359,7 @@ mod tests {
 
     #[test]
     fn 几何序列化_物理像素往返() {
-        let geo = WindowGeometry { x: 120.0, y: 80.0, width: 2040.0, height: 1152.0, maximized: false };
+        let geo = WindowGeometry { x: 120.0, y: 80.0, width: 2040.0, height: 1152.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         let body = serde_json::to_string(&geo).unwrap();
         let back: WindowGeometry = serde_json::from_str(&body).unwrap();
         assert_eq!(back, geo);
@@ -337,7 +367,7 @@ mod tests {
 
     #[test]
     fn 几何序列化_最大化状态往返() {
-        let geo = WindowGeometry { x: 120.0, y: 80.0, width: 2040.0, height: 1152.0, maximized: true };
+        let geo = WindowGeometry { x: 120.0, y: 80.0, width: 2040.0, height: 1152.0, maximized: true, layout: GEOMETRY_LAYOUT_GENERATION };
         let body = serde_json::to_string(&geo).unwrap();
         let back: WindowGeometry = serde_json::from_str(&body).unwrap();
         assert_eq!(back, geo);
@@ -358,9 +388,9 @@ mod tests {
         // 150% DPI：显示器物理 1920 宽；窗口物理 x=2000 已在屏外，
         // 若按旧口径存逻辑值（x≈1333）会被误判为在屏。
         let monitors = vec![(0i32, 0i32, 1920u32, 1080u32)];
-        let physical = WindowGeometry { x: 2000.0, y: 100.0, width: 2040.0, height: 1536.0, maximized: false };
+        let physical = WindowGeometry { x: 2000.0, y: 100.0, width: 2040.0, height: 1536.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(!geometry_is_on_screen(&physical, &monitors));
-        let logical_would_be = WindowGeometry { x: 1333.0, y: 66.0, width: 1360.0, height: 1024.0, maximized: false };
+        let logical_would_be = WindowGeometry { x: 1333.0, y: 66.0, width: 1360.0, height: 1024.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(
             geometry_is_on_screen(&logical_would_be, &monitors),
             "逻辑口径会误判在屏，本断言锁定恢复端必须按物理像素判断"
@@ -370,16 +400,16 @@ mod tests {
     #[test]
     fn 几何离屏校验_副屏负坐标() {
         let monitors = vec![(-1920i32, 0i32, 1920u32, 1080u32), (0, 0, 1920, 1080)];
-        let on_left = WindowGeometry { x: -1800.0, y: 50.0, width: 1360.0, height: 768.0, maximized: false };
+        let on_left = WindowGeometry { x: -1800.0, y: 50.0, width: 1360.0, height: 768.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(geometry_is_on_screen(&on_left, &monitors));
-        let far_left = WindowGeometry { x: -4000.0, y: 50.0, width: 1360.0, height: 768.0, maximized: false };
+        let far_left = WindowGeometry { x: -4000.0, y: 50.0, width: 1360.0, height: 768.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(!geometry_is_on_screen(&far_left, &monitors));
     }
 
     #[test]
     fn 最大化捕获_有普通几何时只置状态位() {
-        let prev = WindowGeometry { x: 100.0, y: 80.0, width: 1200.0, height: 800.0, maximized: false };
-        let maximized_capture = WindowGeometry { x: 0.0, y: 0.0, width: 2560.0, height: 1440.0, maximized: true };
+        let prev = WindowGeometry { x: 100.0, y: 80.0, width: 1200.0, height: 800.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let maximized_capture = WindowGeometry { x: 0.0, y: 0.0, width: 2560.0, height: 1440.0, maximized: true, layout: GEOMETRY_LAYOUT_GENERATION };
         let next = super::next_geometry(Some(prev), maximized_capture).expect("应保留普通几何");
         assert_eq!(next.x, 100.0);
         assert_eq!(next.width, 1200.0);
@@ -388,14 +418,42 @@ mod tests {
 
     #[test]
     fn 首次即最大化_不落盘最大化尺寸() {
-        let maximized_capture = WindowGeometry { x: 0.0, y: 0.0, width: 2560.0, height: 1440.0, maximized: true };
+        let maximized_capture = WindowGeometry { x: 0.0, y: 0.0, width: 2560.0, height: 1440.0, maximized: true, layout: GEOMETRY_LAYOUT_GENERATION };
         assert_eq!(super::next_geometry(None, maximized_capture), None);
     }
 
     #[test]
     fn 普通窗口捕获_原样落盘() {
-        let captured = WindowGeometry { x: 10.0, y: 20.0, width: 900.0, height: 700.0, maximized: false };
+        let captured = WindowGeometry { x: 10.0, y: 20.0, width: 900.0, height: 700.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert_eq!(super::next_geometry(None, captured), Some(captured));
+    }
+
+    #[test]
+    fn 旧布局代次几何不参与恢复() {
+        // 默认窗口改小（1360×768 → 1360×720）后，上一版落盘的几何必须作废：
+        // 否则老用户的窗口永远停在旧尺寸与旧位置上，新默认一次都不生效。
+        let old = WindowGeometry { x: 186.0, y: 146.0, width: 2040.0, height: 1367.0, maximized: false, layout: 0 };
+        assert!(!is_current_layout(&old), "旧代次几何必须被丢弃");
+        let current = WindowGeometry { x: 0.0, y: 0.0, width: 2040.0, height: 1080.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        assert!(is_current_layout(&current));
+        // 落盘往返保留代次，重启后仍判定为当前布局
+        let body = serde_json::to_string(&current).unwrap();
+        let back: WindowGeometry = serde_json::from_str(&body).unwrap();
+        assert!(is_current_layout(&back));
+    }
+
+    #[test]
+    fn 默认主窗口_收敛为1360x720且居中() {
+        // 默认窗口尺寸与落位是产品口径（窗口比屏幕矮一档、启动即居中），
+        // 由 tauri.conf.json 唯一决定；改动它必须同步 GEOMETRY_LAYOUT_GENERATION，
+        // 否则老用户的旧几何会继续生效、新默认永远看不到。
+        let raw = include_str!("../../tauri.conf.json");
+        let conf: serde_json::Value = serde_json::from_str(raw).expect("tauri.conf.json 必须可解析");
+        let main = &conf["app"]["windows"][0];
+        assert_eq!(main["width"].as_u64(), Some(1360));
+        assert_eq!(main["height"].as_u64(), Some(720));
+        assert_eq!(main["center"].as_bool(), Some(true));
+        assert_eq!(GEOMETRY_LAYOUT_GENERATION, 2);
     }
 
     #[test]

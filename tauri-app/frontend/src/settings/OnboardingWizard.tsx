@@ -634,7 +634,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                   'absolute left-1/2 top-1/2 flex w-[88%] flex-col rounded-[2rem] p-6 min-[520px]:p-8',
                   // 项目统一卡面：靠柔光阴影 + 顶部高光区分层次，不用描边线
                   'onboarding-deck-card',
-                  isTop ? 'pointer-events-auto' : 'pointer-events-none',
+                  isTop ? 'pointer-events-auto' : 'onboarding-deck-card--behind pointer-events-none',
                 )}
                 style={{
                   // 背景与圆角走内联：全局 `.bg-card` 规则带 !important，会把圆角压回 16px
@@ -809,9 +809,9 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                                   </button>
                                 </div>
                               )}
-                              {/* 运营商竖排：一行一家，名字在左、绑定状态在右，选中的行描边并显示勾。
-                                  竖排把这一页的纵向空间撑起来，不再像三列那样挤在中间一条 */}
-                              <div className="space-y-1.5">
+                              {/* 运营商横排：三列等宽，名字在上、绑定状态在下，选中的列描边并在角上显示勾。
+                                  横排给这一页腾出纵向空间——窗口高度收敛后仍能一屏放下表单与主操作 */}
+                              <div className="grid grid-cols-3 gap-2">
                                 {OPERATOR_STATUS_ORDER.map((key) => {
                                   const info = bindStatuses?.[key] ?? null
                                   const focused = focusedOperatorKey === key
@@ -824,22 +824,22 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                                       title={info ? `${t('onboarding.bindStatusBound')} · ${info.account}` : t('onboarding.bindStatusUnbound')}
                                       onClick={() => setBindOperatorValue(OPERATOR_VALUE_BY_KEY[key])}
                                       className={cn(
-                                        'flex w-full items-center gap-2 rounded-lg border px-2.5 py-2 text-left transition-colors',
+                                        'relative flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2.5 transition-colors',
                                         focused
                                           ? 'border-primary/60 bg-primary/[0.12]'
                                           : 'border-transparent bg-card hover:bg-accent/70',
                                       )}
                                     >
-                                      <span className={cn('text-[13px] font-semibold leading-tight', focused ? 'text-primary' : 'text-foreground')}>
+                                      <span className={cn('max-w-full truncate text-[13px] font-semibold leading-tight', focused ? 'text-primary' : 'text-foreground')}>
                                         {t(labelKey)}
                                       </span>
                                       <span className={cn(
-                                        'ml-auto truncate text-[11px] leading-none',
+                                        'max-w-full truncate text-[11px] leading-none',
                                         info ? 'font-mono text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground',
                                       )}>
                                         {info ? info.account : statusQuerying && !bindStatuses ? '…' : t('onboarding.bindStatusUnbound')}
                                       </span>
-                                      <Check className={cn('h-4 w-4 shrink-0', focused ? 'text-primary' : 'text-transparent')} />
+                                      <Check className={cn('absolute right-1 top-1 h-3.5 w-3.5 shrink-0', focused ? 'text-primary' : 'text-transparent')} />
                                     </button>
                                   )
                                 })}
