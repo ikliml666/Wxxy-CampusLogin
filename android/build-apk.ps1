@@ -33,7 +33,9 @@ function Restore-TauriAndroidGeneratedFiles {
         "android/src-tauri/gen/android/tauri.settings.gradle",
         "android/src-tauri/gen/android/app/tauri.build.gradle.kts"
     )
-    Push-Location $root
+    # git 路径相对仓库根解析：$root 是 android/ 子目录，先回到仓库根再查，
+    # 否则 ls-files 查的是 android/android/... 而永远匹配不到，还原被静默跳过。
+    Push-Location (Join-Path $root "..")
     try {
         foreach ($rel in $tracked) {
             & git ls-files --error-unmatch $rel *> $null
