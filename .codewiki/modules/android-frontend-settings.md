@@ -79,8 +79,18 @@ flowchart TD
 | 设置常量与选项字典 | `android/frontend/src/settings/constants.ts` | 默认配置、ISP/主题/玻璃档位选项、运营商徽标映射 | （见下文本页说明） |
 | 设置操作聚合 | `android/frontend/src/settings/useSettings.ts` | 亮暗模式、通知权限、开机自启、主题切换的统一入口 | [android_frontend_settings_use_settings.md](android-frontend-settings-use-settings.md) |
 | 新手引导流程 | `android/frontend/src/settings/useOnboardingFlow.ts` | 4 步状态机、绑定运营商副作用、凭据纪律 | [android_frontend_settings_onboarding_flow.md](android-frontend-settings-onboarding-flow.md) |
+| 向导外壳（卡堆动画） | `android/frontend/src/settings/OnboardingWizard.tsx` | 平板/宽屏 Dialog 外壳、四卡堆层位与步进过渡 | （见下文本页说明） |
 
 > 说明：`constants.ts` 为纯常量集合（单文件、无状态、无副作用），复杂度不足以单独成篇，故在本页直接详述。
+
+### 向导卡堆外壳（OnboardingWizard.tsx）
+`OnboardingWizard.tsx` 是平板/宽屏下的 Dialog 形态外壳，流程逻辑全部委托给 `useOnboardingFlow`。其视觉核心是**卡片堆**：四步卡片按层位（`STACK_LAYERS` 的 `y` / `scale` / `zIndex`）围绕同一中心向上收叠，只有顶卡与正在飞出的卡渲染内容，队尾卡只保留同尺寸卡壳并设为不可见、不可交互（`inert` + `pointer-events-none`）。
+
+层位样式约定：
+
+- 顶卡：`pointer-events-auto`，可交互；
+- 飞出中的卡：`pointer-events-none`，但它浮在最上层（`zIndex` 高于所有层位），因此**不**加「被盖住」的层间暗影样式；
+- 其余被盖住的卡：额外挂 `onboarding-deck-card--behind` 呈现层间暗影，并与 `pointer-events-none` 一起生效。
 
 ## 常量字典（constants.ts）
 

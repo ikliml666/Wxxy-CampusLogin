@@ -2,19 +2,21 @@
   "stateVersion": 1,
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
-    "baseCommit": "8b589fc62e8cdc1d541c493ec78abacc4dd6624a",
-    "headCommit": "49deb8a359f05828dfe33a99be7e74c469dd6cd8"
+    "baseCommit": "49deb8a359f05828dfe33a99be7e74c469dd6cd8",
+    "headCommit": "3dfb4f65f928a5b72b95373ba3118379e86f2308"
   },
   "pendingChanges": {
     "state": "ok",
-    "baseCommit": "8b589fc62e8cdc1d541c493ec78abacc4dd6624a",
-    "headCommit": "49deb8a359f05828dfe33a99be7e74c469dd6cd8",
+    "baseCommit": "49deb8a359f05828dfe33a99be7e74c469dd6cd8",
+    "headCommit": "3dfb4f65f928a5b72b95373ba3118379e86f2308",
     "committed": [
-      "android/core-logic/src/wifi_curfew.rs",
-      "android/plugins/foreground-service/android/src/main/java/com/campuslogin/plugin/monitorservice/WifiCurfewRunner.kt",
-      "android/src-tauri/src/core/monitor.rs",
+      "android/frontend/src/index.css",
+      "android/frontend/src/settings/OnboardingWizard.tsx",
       "changelogs/CHANGELOG_v2.4.5.md",
-      "tauri-app/src-tauri/src/monitor/wifi_curfew.rs"
+      "tauri-app/frontend/src/index.css",
+      "tauri-app/frontend/src/settings/OnboardingWizard.tsx",
+      "tauri-app/src-tauri/src/app/lightweight.rs",
+      "tauri-app/src-tauri/tauri.conf.json"
     ],
     "staged": [],
     "unstaged": [],
@@ -27,11 +29,12 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "no_change",
+  "updateOutcome": "incremental",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxbk36ja-e-native（67 个文件）"
+    "持久化基线 8b589fc 与本次 cw 基线 49deb8a 不同（以 cw 基线为准，未消费变化仍会并入）",
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxcnns5h-1-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-06T08:05:06.112Z"
+  "updatedAt": "2026-12-07T02:46:14.863Z"
 }
