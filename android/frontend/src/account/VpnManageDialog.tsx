@@ -74,7 +74,7 @@ export function VpnManageDialog({ open, accountMasked, viaVpn, onToggleViaVpn, o
             </Label>
             <Switch id="vpn-via-toggle" checked={viaVpnDraft} onCheckedChange={toggleViaVpn} />
           </div>
-          <p className="text-[11px] text-muted-foreground/70">{t('account.vpnAutoDesc')}</p>
+          <p className="text-[11px] text-tertiary-foreground">{t('account.vpnAutoDesc')}</p>
           <Button
             variant="link"
             size="sm"

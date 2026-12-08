@@ -765,7 +765,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                               </p>
                             )}
                             {detectState === 'bound' && detectedOperator && (
-                              <p className="flex items-start gap-1.5 text-xs text-emerald-600 dark:text-emerald-400">
+                              <p className="flex items-start gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
                                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                                 {t('onboarding.detectOperatorBound', { name: t(`settings.isp.${detectedOperator}`) })}
                               </p>
@@ -839,7 +839,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                                       </span>
                                       <span className={cn(
                                         'max-w-full truncate text-[11px] leading-none',
-                                        info ? 'font-mono text-emerald-600 dark:text-emerald-400' : 'text-muted-foreground',
+                                        info ? 'font-mono text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground',
                                       )}>
                                         {info ? info.account : statusQuerying && !bindStatuses ? '…' : t('onboarding.bindStatusUnbound')}
                                       </span>
@@ -924,7 +924,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                                 {adapters.map(a => (
                                   <SelectItem key={a.name} value={a.name}>
                                     <span className="flex items-center gap-2">
-                                      {a.wireless ? <Wifi className="h-3 w-3 text-blue-500" /> : <Cable className="h-3 w-3 text-emerald-500" />}
+                                      {a.wireless ? <Wifi className="h-3 w-3 text-blue-700 dark:text-blue-400" /> : <Cable className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />}
                                       {a.name}
                                     </span>
                                   </SelectItem>
@@ -937,11 +937,11 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                           <div className="space-y-2 rounded-xl bg-muted/50 p-3">
                             <p className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">{t('onboarding.adapterTypeHint')}</p>
                             <div className="flex items-start gap-2">
-                              <Cable className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                              <Cable className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                               <p className="text-xs leading-relaxed text-muted-foreground">{t('onboarding.adapterEthernetDesc')}</p>
                             </div>
                             <div className="flex items-start gap-2">
-                              <Wifi className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
+                              <Wifi className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-700 dark:text-blue-400" />
                               <p className="text-xs leading-relaxed text-muted-foreground">{t('onboarding.adapterWlanDesc')}</p>
                             </div>
                           </div>
@@ -977,7 +977,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                                   {adapters.filter(a => a.name !== adapter1).map(a => (
                                     <SelectItem key={a.name} value={a.name}>
                                       <span className="flex items-center gap-2">
-                                        {a.wireless ? <Wifi className="h-3 w-3 text-blue-500" /> : <Cable className="h-3 w-3 text-emerald-500" />}
+                                        {a.wireless ? <Wifi className="h-3 w-3 text-blue-700 dark:text-blue-400" /> : <Cable className="h-3 w-3 text-emerald-700 dark:text-emerald-400" />}
                                         {a.name}
                                       </span>
                                     </SelectItem>
@@ -1017,7 +1017,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                             <span className="flex items-center gap-1.5 text-muted-foreground">
                               <KeyRound className="h-3.5 w-3.5" />{t('onboarding.password')}
                             </span>
-                            <span className="font-mono text-emerald-600 dark:text-emerald-400">
+                            <span className="font-mono text-emerald-700 dark:text-emerald-400">
                               {password ? '••••••••' : <span className="text-muted-foreground">-</span>}
                             </span>
                           </div>
@@ -1065,7 +1065,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                             )}
                           </Button>
                         ) : (
-                          <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/10 py-2.5 text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                          <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/10 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                             <Check className="h-4 w-4" /> {t('onboarding.loginSuccess')}
                           </div>
                         )}
@@ -1122,7 +1122,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
         <DialogContent className="sm:max-w-[360px]">
           <div className="flex flex-col items-center text-center space-y-4 py-4">
             <div className="w-12 h-12 rounded-full bg-amber-500/10 flex items-center justify-center">
-              <Shield className="h-6 w-6 text-amber-500" />
+              <Shield className="h-6 w-6 text-amber-700 dark:text-amber-400" />
             </div>
             <div className="space-y-1.5">
               <h3 className="text-base font-semibold">{t('onboarding.skipSetup')}</h3>

@@ -1,3 +1,52 @@
+### 前端按 Apple HIG 收敛设计令牌、字号与交互反馈（双端）（2026-12-08，分支 feat/apple-hig-refine）
+
+**为什么**：用户要求"使用苹果设计规范对整个项目前端进行优化"。按 HIG 的五个视角（可达性 / 平台约定 / 视觉工艺 / 交互 / 文案）逐项实测后，最实质的缺陷集中在可达性，且全部可以量化：
+
+- 次要文字 `--muted-foreground` 原值 `220 10% 50%` 在白卡上 **4.25:1**、在主区 `#f0f4f8` 上 **3.85:1**，低于 HIG 正文 4.5:1 门槛（`accessibility.md › Vision`）。全项目又在它之上叠一层 `text-muted-foreground/50·60·70`，实际掉到 **2.4:1 左右**——这是全项目最普遍的缺陷。
+- 状态色前景更差：白字在 `--success` 36% 明度上 **3.33:1**、`--info` 48% 上 **2.86:1**、`--destructive` 60% 上 **3.3:1**；`--warning` 是黄色，配白字只有 **2.13:1**，靠调明度到不了 4.5:1。
+- 表单边界 `--input` 只有 **1.56:1**（WCAG 对控件边界的要求是 3:1，否则输入区与卡面糊成一片）。
+- 9px / 10px 文字 135 处（桌面 67、安卓 68）：低于 macOS 最小 10pt，中文小字在 100% 缩放下已难辨认。
+- 字体栈首位写着 `Inter`，但项目没有加载任何 Inter 字体文件——既没拿到品牌字体，也没显式声明系统字体，等于把字形交给随机的回退链。
+- hover 缩放/位移 6 处（按钮 1.03、卡片上浮 2px、列表项横移 4px、日志行横移 6px、胶囊 1.05、窗口按钮 1.1）：指针下的元素自己在动，点击目标随之偏移，`motion.md` 要求的"动效服务目的"不成立。
+- 外观只有"浅色/深色"开关，选过就永久锁死：系统切到深色时应用不跟随（`dark-mode.md`：不要用 app 专属外观设置覆盖系统选择）。
+
+**改动**：
+
+- **令牌**（`tauri-app/frontend/src/index.css` 与 `android/frontend/src/index.css`，两端同一套数值）
+  - 新增 `--tertiary-foreground`（HIG tertiary label 语义层）：浅色 `220 10% 45%`（白卡 5.06:1 / 主区 4.58:1），深色 `220 9% 56%`（4.78:1 / 5.66:1）。
+  - `--muted-foreground` 浅色 `220 12% 42%`（5.70 / 5.15），深色 `220 10% 58%`（5.09 / 6.03）。
+  - `--input` 浅色 `220 13% 82%` → `220 12% 60%`（3.01:1），深色 `220 15% 18%` → `220 12% 45%`（3.19:1）。
+  - `--destructive 0 72% 50%`（白字 4.90）、`--success 142 76% 30%`（4.61）、`--info 199 89% 36%`（4.76）；`--warning-foreground` 改深色 `33 80% 12%`（7.12）——黄色底配深字是警示语义的常规做法，白字在黄底上无解。
+  - 深色 `--primary`/`--ring` `239 80% 68%` → `64%`（白字 4.11 → 5.01）；深色 `--border` 22% → 26%。
+  - `force-light-dialog` 作用域同步新值：关于对话框是固定亮色皮肤，不同步会退回旧对比度。
+- **语义色注册**（两端 `tailwind.config.js`）：新增 `tertiary.foreground`，`text-tertiary-foreground` 才生成得出来。
+- **字体栈**：`sans` 改为系统字体优先（`system-ui` → `-apple-system`/SF → `Segoe UI Variable Text` → 中文 `PingFang SC`/`Microsoft YaHei`/`Noto Sans SC`），`Inter` 从首位移除——它从未被加载。
+- **文字层级收敛**：`text-muted-foreground/40|50|60|70` 全部改为 `text-tertiary-foreground`（桌面 55 处、安卓 33 处），`/80` 归回 `text-muted-foreground`。层级从此由语义令牌表达，不再靠透明度叠加。
+- **字号下限**：`text-[9px]`/`text-[10px]` → `text-[11px]`（桌面 67 处、安卓 68 处）。
+- **语义色文字**：`text-{emerald|rose|amber|sky|blue|violet|green|red|...}-{500|600}` → `-700` + `dark:-400`（两端合计 198 处），亮色 2.28–3.96:1 提到 4.6:1 以上，暗色仍保留明亮档；`hover:` 等变体前缀原样保留，带 `dark:` 的不动。渐变按钮改 `from-violet-600/to-purple-600`（白字 5.70/5.38）与 `from-emerald-700/to-green-700`（5.48/5.02）——原 `emerald-500/green-500` 只有 2.54/2.28。
+- **动效克制**：`btn-physical`/`btn-press`/`animated-card-interactive`/`log-entry-hover`/`capsule-hover-wrap`/`list-item-interactive` 去掉 hover 缩放与位移，`titlebar-icon-btn` 只保留图标旋转、`titlebar-win-btn` 去掉放大；`:active` 按压（0.92–0.98）保留——按压反馈是 HIG 认可的，hover 位移不是。列表项 hover 改由左缘指示条 + 轻底色表达。
+- **外观三档（行为调整）**：`useThemeStore` 增加 `themeMode: 'light'|'dark'|'system'`，`system` 档监听 `matchMedia('(prefers-color-scheme: light)')` 的 change 事件实时切换；`persistMode` 把模式写进 `campus-theme-mode`，并把 `campus-light-mode` 写成 `1`/`0`/`system`，`index.html` 首帧脚本据此（含 `system` 分支）在第一帧定下底色，跟随系统的用户不会在启动时闪一下另一侧。`ThemeDialog` 的开关换成"浅色 / 深色 / 跟随系统"三档分段控件（与玻璃档位同一套控件语言），标题栏的一键明暗反转仍保留、但会显式落成 light/dark（即退出跟随系统）。`useSettings` 增加 `handleSetThemeMode`，安卓 `App.tsx`/`TabletShell.tsx` 同构改造。
+- **开关尺寸**：默认档 `h-5 w-9` → `h-6 w-11`（24×44），满足控件目标下限（`accessibility.md › Mobility`）；`sm`/`lg` 同步顺移。
+- **双端同步**：以上均为通用改进，桌面与安卓在同一次提交内各改一份；平台专属控件各端自理。
+
+**独立评审后的修复（同分支追加）**：
+
+- `main.tsx` 的明暗判定改为直接取 store 初始状态：原来它只看 `campus-light-mode === '1'`，而首帧脚本已支持 `'system'`，两边判据不同会让 system 档出现「首帧浅色 → 入口按深色覆盖 → store 却认为浅色」的 DOM/状态分裂。
+- 新增 `inferModeFromLightStorage()`：老用户只存过 `campus-light-mode` 时沿用其偏好，不再被 `cfg.themeMode` 的默认 `'dark'` 覆盖（否则浅色用户一升级就变深色）。
+- 删除 `setIsLightMode`：它只改派生布尔、不改权威 `themeMode`，与状态模型冲突（`useSettings` 里的解构同步移除）。
+- 批量替换去重 30 处 `dark:text-*-400 dark:text-*-400`；`hover:dark:text-*-400` 规范为 `dark:hover:text-*-300`——原写法在深色下悬停与静态同色，等于零反馈；`hover:text-*-700` 提到 `-800` 保持「悬停变深」的方向。
+
+**验证**：
+
+- 对比度全部按 WCAG 相对亮度公式脚本实算（`hsl → rgb → 相对亮度 → 比值`），上表数字即脚本输出，没有"目测还行"的估计值。
+- 桌面：`npx tsc --noEmit --incremental` exit 0；`npx vitest run` 25 files / 181 passed（含新增 `src/hooks/useThemeStore.test.ts` 4 例）；`npx vite build` 成功。
+- 安卓：`npx tsc --noEmit --incremental` exit 0；`npx vitest run` 7 files / 72 passed（含同构外观测试）；`npx vite build` 成功（仅既有的 `human.esm` 大 chunk 提示）。
+- **先红后绿**：把 `useThemeStore` 里 `system` 档的 change 处理临时改成直接 return，`useThemeStore.test.ts` 立刻 1 failed（"跟随系统时随系统外观切换"）；还原后 4 passed。新测试不是恒真断言。
+- 浏览器实测（`vite --config vite.mock.config.ts` + 隔离浏览器标签，`?panel=...&nomotion=1`）：浅色与深色两套主题下逐屏截图核对账号页、设置页、主题对话框——三档外观控件渲染正常、"深色"选中即切 class 并摘掉 `data-light`、次要文字可读、开关尺寸变化后无溢出。
+- 评审修复后复跑：桌面 `tsc` 0 错 / 186 passed / `vite build` 成功；安卓 `tsc` 0 错 / 73 passed / `vite build` 成功（新增「只存过旧版 campus-light-mode=1 时沿用浅色」回归用例）。
+- 跟随系统首帧实测：浏览器里选「跟随系统」后整页刷新，外观按钮仍报「切换到深色模式」（store 判浅色），界面渲染为浅色——首帧脚本与 store 的结论一致，不再分裂。
+- 未做：真实 Tauri 窗口内复测（本机有正在运行的用户实例，单实例守卫会拦截）；安卓真机触摸手感未复测（尺寸按 HIG 下限推导，未上机）。
+
 ### 主窗口默认尺寸按显示器工作区等比收缩（2026-12-08，分支 feat/window-fit-to-workarea）
 
 **为什么**：默认窗口 1368×889 逻辑是按大屏定的。在 1366×768 这类小屏（工作区逻辑高约 768）上，窗口会伸出屏幕底部、顶栏跑到屏幕外，界面里没有任何入口能把内容拉回来。

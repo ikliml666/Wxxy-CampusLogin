@@ -190,7 +190,7 @@ export function AboutDialogMobile({ open: isOpen, onClose, openExternal, onUpdat
             )}
             {updateInfo && !hasUpdate && !updateInfo.lastCheckError && (
               <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Check className="h-3.5 w-3.5 text-emerald-500" />
+                <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                 {t('about.alreadyLatest')}
               </p>
             )}
@@ -235,13 +235,13 @@ export function AboutDialogMobile({ open: isOpen, onClose, openExternal, onUpdat
                         <div className="h-1.5 rounded-full bg-muted overflow-hidden">
                           <div className="h-full rounded-full bg-primary transition-[width] duration-200" style={{ width: `${Math.min(100, progress.percent)}%` }} />
                         </div>
-                        <p className="text-[10px] text-muted-foreground text-right tabular-nums">
+                        <p className="text-[11px] text-muted-foreground text-right tabular-nums">
                           {(progress.downloaded / 1048576).toFixed(1)} / {(progress.total / 1048576).toFixed(1)} MB · {(progress.speed / 1048576).toFixed(1)} MB/s
                         </p>
                       </div>
                     )}
                     {downloadedPath && (
-                      <p className="flex items-center gap-1.5 text-xs text-emerald-500">
+                      <p className="flex items-center gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
                         <Check className="h-3.5 w-3.5" />
                         {t('about.downloadComplete')} · {t('about.installNote')}
                       </p>

@@ -80,8 +80,8 @@ function AccessRow({
           className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
             ready
-              ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-              : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+              : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
           )}
         >
           {icon}
@@ -187,7 +187,7 @@ export const AccessCard = memo(function AccessCard({
         >
           {!secureReady && (
             <>
-              <code className="block break-all rounded-md bg-background/60 px-2 py-1.5 font-mono text-[10px] leading-relaxed text-foreground/80">
+              <code className="block break-all rounded-md bg-background/60 px-2 py-1.5 font-mono text-[11px] leading-relaxed text-foreground/80">
                 {t('network.avoidBadWifiGrantCommand')}
               </code>
               <div className="flex items-start justify-between gap-2">
@@ -248,7 +248,7 @@ export const AccessCard = memo(function AccessCard({
             <p className="text-[11px] text-muted-foreground">{t('network.accessShizukuHint')}</p>
           )}
           {!channelReady && channel?.probe && (
-            <p className="break-all font-mono text-[10px] text-muted-foreground/70">
+            <p className="break-all font-mono text-[11px] text-tertiary-foreground">
               {t('network.accessProbe')}: {channel.probe}
             </p>
           )}

@@ -53,7 +53,7 @@ const RefreshButton = React.forwardRef<HTMLButtonElement, RefreshButtonProps>(
             {showCheck && !isRefreshing && (
               <m.span
                 key="check"
-                className="absolute inset-0 flex items-center justify-center text-emerald-500"
+                className="absolute inset-0 flex items-center justify-center text-emerald-700 dark:text-emerald-400"
                 initial={{ opacity: 0, scale: 0.3 }}
                 animate={{ opacity: 1, scale: [0.3, 1.3, 1] }}
                 exit={{ opacity: 0, scale: 0.5 }}

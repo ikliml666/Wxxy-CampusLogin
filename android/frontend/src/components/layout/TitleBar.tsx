@@ -109,7 +109,7 @@ export const TitleBar = memo(function TitleBar({
           <span className="text-sm font-semibold tracking-tight">{t('titlebar.appName')}</span>
           {updateAvailable ? (
             <button
-              className="relative text-[10px] px-2 py-0.5 bg-[#f3f4f6] text-muted-foreground font-medium rounded-full dark:bg-[#1f2128] cursor-pointer hover:bg-primary/10 hover:text-primary dark:hover:bg-primary/20 transition-colors"
+              className="relative text-[11px] px-2 py-0.5 bg-[#f3f4f6] text-muted-foreground font-medium rounded-full dark:bg-[#1f2128] cursor-pointer hover:bg-primary/10 hover:text-primary dark:hover:bg-primary/20 transition-colors"
               onClick={onShowAbout}
               aria-label={t('titlebar.newVersionFound', { version: latestVersion ?? APP_VERSION })}
             >
@@ -118,7 +118,7 @@ export const TitleBar = memo(function TitleBar({
             </button>
           ) : (
             <span
-              className="relative text-[10px] px-2 py-0.5 bg-[#f3f4f6] text-muted-foreground font-medium rounded-full dark:bg-[#1f2128]"
+              className="relative text-[11px] px-2 py-0.5 bg-[#f3f4f6] text-muted-foreground font-medium rounded-full dark:bg-[#1f2128]"
             >
               v{APP_VERSION}
             </span>
@@ -127,7 +127,7 @@ export const TitleBar = memo(function TitleBar({
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
-                  className="flex items-center gap-1 text-[10px] px-2 py-0.5 bg-emerald-500/10 text-emerald-600 font-medium rounded-full hover:bg-emerald-500/20 transition-colors"
+                  className="flex items-center gap-1 text-[11px] px-2 py-0.5 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium rounded-full hover:bg-emerald-500/20 transition-colors"
                   onClick={onShowAbout}
                 >
                   <ArrowUpCircle className="h-3 w-3" aria-hidden="true" />
@@ -150,7 +150,7 @@ export const TitleBar = memo(function TitleBar({
                 style={{ '--hover-rotate': isLightMode ? '15deg' : '-15deg' } as React.CSSProperties}
                 aria-label={isLightMode ? t('titlebar.switchToDark') : t('titlebar.switchToLight')}
               >
-                {isLightMode ? <Sun className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" /> : <Moon className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+                {isLightMode ? <Sun className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" aria-hidden="true" /> : <Moon className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom"><p>{isLightMode ? t('titlebar.switchToDark') : t('titlebar.switchToLight')}</p></TooltipContent>
@@ -207,7 +207,7 @@ export const TitleBar = memo(function TitleBar({
             <TooltipTrigger asChild>
               <button
                 onClick={onShowSponsor}
-                className="h-7 w-7 rounded-full inline-flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-rose-500 transition-colors titlebar-icon-btn"
+                className="h-7 w-7 rounded-full inline-flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-rose-800 dark:hover:text-rose-300 transition-colors titlebar-icon-btn"
                 aria-label={t('titlebar.sponsor')}
               >
                 <Heart className="h-3.5 w-3.5" aria-hidden="true" />

@@ -23,7 +23,7 @@ interface LatencyRowProps {
 
 const LatencyRow = memo(function LatencyRow({ icon: Icon, label, sub, latency }: LatencyRowProps) {
   const ok = latency >= 0
-  const color = ok ? getLatencyColor(latency).text : 'text-muted-foreground/40'
+  const color = ok ? getLatencyColor(latency).text : 'text-tertiary-foreground'
   const dotColor = ok ? getLatencyColor(latency).bg : 'bg-muted-foreground/20'
 
   return (
@@ -32,7 +32,7 @@ const LatencyRow = memo(function LatencyRow({ icon: Icon, label, sub, latency }:
       <Icon className={cn('h-3 w-3 opacity-60 shrink-0', color)} />
       <div className="flex flex-col min-w-0 flex-1">
         <span className="text-[11px] text-foreground/80 leading-tight">{label}</span>
-        {sub && <span className="text-[9px] text-muted-foreground/50 leading-tight truncate">{sub}</span>}
+        {sub && <span className="text-[11px] text-tertiary-foreground leading-tight truncate">{sub}</span>}
       </div>
       <span className={cn('text-[11px] font-semibold tabular-nums shrink-0', color)}>
         {ok ? <AnimatedNumber value={latency} unit="ms" decimals={0} duration={400} /> : '--'}
@@ -220,7 +220,7 @@ export const NetworkQualityCapsule = memo(function NetworkQualityCapsule({ netwo
               onMouseEnter={handleMouseEnter}
               onMouseLeave={handleMouseLeave}
             >
-              <div className="text-[10px] text-muted-foreground/60 font-medium mb-1 pb-1 border-b border-border/30">
+              <div className="text-[11px] text-tertiary-foreground font-medium mb-1 pb-1 border-b border-border/30">
                 {t('quality.latencyDetails')}
               </div>
               <LatencyRow icon={Server} label={t('quality.internalLatency')} sub={gatewaySub} latency={gatewayLatency} />

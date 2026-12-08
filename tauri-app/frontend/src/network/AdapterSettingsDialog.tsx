@@ -64,7 +64,7 @@ export function AdapterSettingsDialog({
             </div>
             <div className="space-y-1.5">
               <Label className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">
-                <Cable className="h-3 w-3 text-muted-foreground/60" />
+                <Cable className="h-3 w-3 text-tertiary-foreground" />
                 {t('network.backupAdapter')}
               </Label>
               <AdapterSelect
@@ -133,7 +133,7 @@ export function AdapterSettingsDialog({
               </div>
             )}
           </div>
-          <p className="text-[11px] text-muted-foreground/70">{t('network.adapterAccountTip')}</p>
+          <p className="text-[11px] text-tertiary-foreground">{t('network.adapterAccountTip')}</p>
         </div>
         <div className="mt-3 flex justify-end">
           <Button onClick={() => onOpenChange(false)} className="min-w-20">

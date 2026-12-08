@@ -25,10 +25,10 @@ const LOG_ICONS: Record<LogEntry['type'], typeof Info> = {
 }
 
 const LOG_COLORS: Record<LogEntry['type'], string> = {
-  info: 'text-sky-500',
-  success: 'text-emerald-500',
+  info: 'text-sky-700 dark:text-sky-400',
+  success: 'text-emerald-700 dark:text-emerald-400',
   error: 'text-destructive',
-  warning: 'text-amber-500',
+  warning: 'text-amber-700 dark:text-amber-400',
 }
 
 const LOG_BG_COLORS: Record<LogEntry['type'], string> = {
@@ -205,7 +205,7 @@ export const RightPanel = memo(function RightPanel({ logs, onClearLogs, outerRef
           }}
         >
           {logs.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-6 text-muted-foreground/40">
+            <div className="flex flex-col items-center justify-center py-6 text-tertiary-foreground">
               <div ref={emptyBreatheRef}>
                 <ScrollText className="h-8 w-8 mb-2" />
               </div>
@@ -226,9 +226,9 @@ export const RightPanel = memo(function RightPanel({ logs, onClearLogs, outerRef
                   <div className={cn('absolute inset-y-0 left-0 w-[2px] rounded-full log-left-bar', LOG_BAR_COLORS[log.type] ?? 'bg-zinc-400')} />
                   <Icon className={cn('h-3 w-3 shrink-0 mt-0.5 ml-0.5', LOG_COLORS[log.type])} />
                   <div className="flex-1 min-w-0">
-                    <span className="text-muted-foreground/50 font-mono">{log.time}</span>
+                    <span className="text-tertiary-foreground font-mono">{log.time}</span>
                     {(log.count ?? 1) > 1 && (
-                      <span className="ml-1 inline-block text-[9px] leading-none px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground font-mono align-middle">
+                      <span className="ml-1 inline-block text-[11px] leading-none px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground font-mono align-middle">
                         ×{log.count}
                       </span>
                     )}
@@ -258,9 +258,9 @@ export const RightPanel = memo(function RightPanel({ logs, onClearLogs, outerRef
                     <div className={cn('absolute inset-y-0 left-0 w-[2px] rounded-full log-left-bar', LOG_BAR_COLORS[log.type] ?? 'bg-zinc-400')} />
                     <Icon className={cn('h-3 w-3 shrink-0 mt-0.5 ml-0.5', LOG_COLORS[log.type])} />
                     <div className="flex-1 min-w-0">
-                      <span className="text-muted-foreground/50 font-mono">{log.time}</span>
+                      <span className="text-tertiary-foreground font-mono">{log.time}</span>
                       {(log.count ?? 1) > 1 && (
-                        <span className="ml-1 inline-block text-[9px] leading-none px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground font-mono align-middle">
+                        <span className="ml-1 inline-block text-[11px] leading-none px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground font-mono align-middle">
                           ×{log.count}
                         </span>
                       )}

@@ -169,7 +169,7 @@ function CaptureFlow({ mode, onClose }: { mode: 'enroll' | 'verify'; onClose: (r
             <span className="text-muted-foreground">
               {t('face.enrollProgress', { done: progress, total: 8 })}
             </span>
-            {!facePresent && <span className="text-xs text-amber-600 dark:text-amber-400">{t('face.noFace')}</span>}
+            {!facePresent && <span className="text-xs text-amber-700 dark:text-amber-400">{t('face.noFace')}</span>}
           </>
         )}
         {mode === 'verify' && phase === 'running' && challenge && (
@@ -177,12 +177,12 @@ function CaptureFlow({ mode, onClose }: { mode: 'enroll' | 'verify'; onClose: (r
             <span className="font-medium text-primary text-base">
               {t(CHALLENGE_KEY[challenge])}
             </span>
-            {!facePresent && <span className="text-xs text-amber-600 dark:text-amber-400">{t('face.noFace')}</span>}
+            {!facePresent && <span className="text-xs text-amber-700 dark:text-amber-400">{t('face.noFace')}</span>}
           </>
         )}
         {phase === 'starting' && <span className="text-xs text-muted-foreground">{t('face.pleaseHold')}</span>}
         {/* 安全性披露：2D 人脸非强安全校验，录入/验证两模式全程可见 */}
-        <span className="text-[10px] text-muted-foreground">{t('face.securityNotice')}</span>
+        <span className="text-[11px] text-muted-foreground">{t('face.securityNotice')}</span>
       </div>
       <Button
         variant="outline"

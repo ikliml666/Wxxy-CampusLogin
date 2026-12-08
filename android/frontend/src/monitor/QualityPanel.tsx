@@ -43,7 +43,7 @@ const DETAIL_CATEGORIES = [
     labelKey: 'quality.gatewayDns',
     icon: Router,
     names: ['gateway', 'aliDoh', 'tencentDoh', 'dnsResolve'],
-    color: 'text-blue-500',
+    color: 'text-blue-700 dark:text-blue-400',
     bg: 'bg-blue-500/10',
     border: 'border-blue-500/20',
   },
@@ -52,7 +52,7 @@ const DETAIL_CATEGORIES = [
     labelKey: 'quality.websiteTest',
     icon: MonitorSmartphone,
     names: ['baidu', 'jd', 'bing', 'railway12306'],
-    color: 'text-emerald-500',
+    color: 'text-emerald-700 dark:text-emerald-400',
     bg: 'bg-emerald-500/10',
     border: 'border-emerald-500/20',
   },
@@ -61,7 +61,7 @@ const DETAIL_CATEGORIES = [
     labelKey: 'quality.videoPlatform',
     icon: Tv,
     names: ['bilibili', 'douyin', 'bilibiliLive', 'douyinLive'],
-    color: 'text-amber-500',
+    color: 'text-amber-700 dark:text-amber-400',
     bg: 'bg-amber-500/10',
     border: 'border-amber-500/20',
   },
@@ -70,7 +70,7 @@ const DETAIL_CATEGORIES = [
     labelKey: 'quality.gameServer',
     icon: Gamepad2,
     names: ['lol', 'genshin', 'pubg', 'naraka'],
-    color: 'text-rose-500',
+    color: 'text-rose-700 dark:text-rose-400',
     bg: 'bg-rose-500/10',
     border: 'border-rose-500/20',
   },
@@ -255,7 +255,7 @@ export const QualityPanel = memo(function QualityPanel({ onUpdateConfig, onRefre
             ) : (
               // 首次进入无数据：四段式空态（图标+标题+原因+主行动），替代纯 loading 空转
               <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/60 bg-muted/20 px-4 py-6 text-center">
-                <Gauge className="h-6 w-6 text-muted-foreground/50" />
+                <Gauge className="h-6 w-6 text-tertiary-foreground" />
                 <div className="space-y-1">
                   <p className="text-sm font-medium">{t('quality.emptyTitle')}</p>
                   <p className="text-xs text-muted-foreground">{t('quality.emptyDesc')}</p>
@@ -367,7 +367,7 @@ export const QualityPanel = memo(function QualityPanel({ onUpdateConfig, onRefre
                       type="button"
                       onClick={() => goTo(idx)}
                       className={cn(
-                        'relative z-10 flex items-center justify-center gap-0.5 py-1.5 rounded-lg text-[10px] font-medium tracking-tight transition-colors duration-200',
+                        'relative z-10 flex items-center justify-center gap-0.5 py-1.5 rounded-lg text-[11px] font-medium tracking-tight transition-colors duration-200',
                         isActive ? 'text-foreground' : 'text-muted-foreground hover:text-foreground',
                       )}
                     >
@@ -404,7 +404,7 @@ export const QualityPanel = memo(function QualityPanel({ onUpdateConfig, onRefre
                         {!hasData && !isRefreshingQuality ? (
                           // 无数据且非检测中：单块空态替代 "--" 占位，给出一键检测出口
                           <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border/60 bg-muted/20 px-4 py-8 text-center">
-                            <Search className="h-6 w-6 text-muted-foreground/50" />
+                            <Search className="h-6 w-6 text-tertiary-foreground" />
                             <div className="space-y-1">
                               <p className="text-sm font-medium">{t('quality.emptyDetailsTitle')}</p>
                               <p className="text-xs text-muted-foreground">{t('quality.emptyDetailsDesc')}</p>
@@ -431,11 +431,11 @@ export const QualityPanel = memo(function QualityPanel({ onUpdateConfig, onRefre
                                   <div className="flex items-center justify-between mb-1">
                                     <span className={cn(
                                       'text-[11px] font-medium',
-                                      !(item.latency >= 0 && hasData) && 'text-muted-foreground/60'
+                                      !(item.latency >= 0 && hasData) && 'text-tertiary-foreground'
                                     )}>{t(`quality.names.${item.name}`)}</span>
                                     <span className={cn(
                                       'text-[11px] font-semibold tabular-nums',
-                                      item.latency >= 0 && hasData ? getLatencyColor(item.latency).text : 'text-muted-foreground/40'
+                                      item.latency >= 0 && hasData ? getLatencyColor(item.latency).text : 'text-tertiary-foreground'
                                     )}>
                                       {item.latency >= 0 && hasData ? <AnimatedNumber value={item.latency} decimals={0} duration={400} /> : '--'}
                                     </span>
@@ -458,7 +458,7 @@ export const QualityPanel = memo(function QualityPanel({ onUpdateConfig, onRefre
                                     </div>
                                   )}
                                   {item.udpLatency !== undefined && item.udpLatency >= 0 && item.tcpLatency !== undefined && item.tcpLatency >= 0 && item.udpLatency > item.tcpLatency * 3 && (item.udpLatency - item.tcpLatency) >= 20 && (
-                                    <span className="text-[9px] text-amber-600 mt-0.5">⚠ {t('quality.udpAbnormal')}</span>
+                                    <span className="text-[11px] text-amber-700 dark:text-amber-400 mt-0.5">⚠ {t('quality.udpAbnormal')}</span>
                                   )}
 
 
@@ -488,7 +488,7 @@ export const QualityPanel = memo(function QualityPanel({ onUpdateConfig, onRefre
                                       </div>
                                     )}
                                     {item.udpLatency !== undefined && item.udpLatency >= 0 && item.tcpLatency !== undefined && item.tcpLatency >= 0 && item.udpLatency > item.tcpLatency * 3 && (
-                                      <div className="text-amber-600 mt-1">⚠ {t('quality.udpHighLatencyWarning')}</div>
+                                      <div className="text-amber-700 dark:text-amber-400 mt-1">⚠ {t('quality.udpHighLatencyWarning')}</div>
                                     )}
 
 
@@ -546,7 +546,7 @@ export const QualityPanel = memo(function QualityPanel({ onUpdateConfig, onRefre
               <span className="text-muted-foreground ml-1">{t('quality.ttfbExplanationDetail')}</span>
             </p>
             <p>
-              <span className="font-semibold text-emerald-500">{t('quality.contentTransferExplanation')}</span>
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400">{t('quality.contentTransferExplanation')}</span>
               <span className="text-muted-foreground ml-1">{t('quality.contentTransferExplanationDetail')}</span>
             </p>
           </div>

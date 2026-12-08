@@ -150,14 +150,14 @@ function AdapterMenu({ adapters, selectedAdapter, onSelect, actionLabel }: Adapt
                 : adapter.wireless ? 'bg-blue-500/10' : 'bg-emerald-500/10'
             )}>
               {adapter.wireless ? (
-                <WifiIcon className={cn('h-3.5 w-3.5', isSelected ? 'text-blue-600' : 'text-blue-500')} aria-hidden="true" />
+                <WifiIcon className={cn('h-3.5 w-3.5', isSelected ? 'text-blue-700 dark:text-blue-400' : 'text-blue-700 dark:text-blue-400')} aria-hidden="true" />
               ) : (
-                <Cable className={cn('h-3.5 w-3.5', isSelected ? 'text-emerald-600' : 'text-emerald-500')} aria-hidden="true" />
+                <Cable className={cn('h-3.5 w-3.5', isSelected ? 'text-emerald-700 dark:text-emerald-400' : 'text-emerald-700 dark:text-emerald-400')} aria-hidden="true" />
               )}
             </div>
             <div className="flex flex-col items-start min-w-0">
               <span className="truncate font-semibold">{adapter.name}</span>
-              <span className="text-[10px] text-muted-foreground font-mono">{adapter.ip}</span>
+              <span className="text-[11px] text-muted-foreground font-mono">{adapter.ip}</span>
             </div>
             {isSelected && (
               <div className="ml-auto w-5 h-5 rounded-full bg-primary flex items-center justify-center shrink-0">

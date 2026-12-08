@@ -158,7 +158,7 @@ export function ProbeSettingsDialog({ open, onOpenChange, config, onUpdateConfig
               placeholder={DEFAULT_PROBE_HOSTS.join(', ')}
               className="h-10"
             />
-            <p className="text-[11px] text-muted-foreground/70">{t('network.probeHostsHint')}</p>
+            <p className="text-[11px] text-tertiary-foreground">{t('network.probeHostsHint')}</p>
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="probe-interval" className="text-xs text-muted-foreground">
@@ -183,7 +183,7 @@ export function ProbeSettingsDialog({ open, onOpenChange, config, onUpdateConfig
               }}
               className="h-10"
             />
-            <p className="text-[11px] text-muted-foreground/70">{t('network.probeIntervalHint')}</p>
+            <p className="text-[11px] text-tertiary-foreground">{t('network.probeIntervalHint')}</p>
           </div>
 
           <p className="border-t border-border/50 pt-3 text-[11px] font-medium text-primary">
@@ -207,7 +207,7 @@ export function ProbeSettingsDialog({ open, onOpenChange, config, onUpdateConfig
                 }}
                 className="h-9 font-mono"
               />
-              <p className="text-[10px] leading-snug text-muted-foreground/70">{t('network.probeRoundsHint')}</p>
+              <p className="text-[11px] leading-snug text-tertiary-foreground">{t('network.probeRoundsHint')}</p>
             </div>
             <div className="space-y-1">
               <Label htmlFor="probe-healthy-rounds" className="text-[11px] text-muted-foreground">
@@ -226,7 +226,7 @@ export function ProbeSettingsDialog({ open, onOpenChange, config, onUpdateConfig
                 }}
                 className="h-9 font-mono"
               />
-              <p className="text-[10px] leading-snug text-muted-foreground/70">{t('network.probeHealthyHint')}</p>
+              <p className="text-[11px] leading-snug text-tertiary-foreground">{t('network.probeHealthyHint')}</p>
             </div>
             <div className="space-y-1">
               <Label htmlFor="probe-timeout" className="text-[11px] text-muted-foreground">
@@ -245,7 +245,7 @@ export function ProbeSettingsDialog({ open, onOpenChange, config, onUpdateConfig
                 }}
                 className="h-9 font-mono"
               />
-              <p className="text-[10px] leading-snug text-muted-foreground/70">{t('network.probeTimeoutHint')}</p>
+              <p className="text-[11px] leading-snug text-tertiary-foreground">{t('network.probeTimeoutHint')}</p>
             </div>
             <div className="space-y-1">
               <Label htmlFor="probe-backoff-start" className="text-[11px] text-muted-foreground">
@@ -264,7 +264,7 @@ export function ProbeSettingsDialog({ open, onOpenChange, config, onUpdateConfig
                 }}
                 className="h-9 font-mono"
               />
-              <p className="text-[10px] leading-snug text-muted-foreground/70">{t('network.probeBackoffStartHint')}</p>
+              <p className="text-[11px] leading-snug text-tertiary-foreground">{t('network.probeBackoffStartHint')}</p>
             </div>
             <div className="space-y-1">
               <Label htmlFor="probe-backoff-max" className="text-[11px] text-muted-foreground">
@@ -283,7 +283,7 @@ export function ProbeSettingsDialog({ open, onOpenChange, config, onUpdateConfig
                 }}
                 className="h-9 font-mono"
               />
-              <p className="text-[10px] leading-snug text-muted-foreground/70">{t('network.probeBackoffMaxHint')}</p>
+              <p className="text-[11px] leading-snug text-tertiary-foreground">{t('network.probeBackoffMaxHint')}</p>
             </div>
           </div>
           {error && <p className="text-xs text-destructive">{error}</p>}

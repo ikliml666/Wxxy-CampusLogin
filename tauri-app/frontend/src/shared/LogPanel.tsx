@@ -55,8 +55,8 @@ const DEFAULT_LEVEL_CONFIG = { icon: Info, color: 'text-muted-foreground', bg: '
 
 const LEVEL_CONFIG: Record<LogLevel, { icon: typeof Info; color: string; bg: string; border: string; leftBar: string; labelKey: string }> = {
   DEBUG: { icon: Bug, color: 'text-slate-400', bg: 'bg-slate-500/8', border: 'border-l-slate-400', leftBar: 'bg-slate-400', labelKey: 'log.debug' },
-  INFO: { icon: Info, color: 'text-sky-500', bg: 'bg-sky-500/8', border: 'border-l-sky-400', leftBar: 'bg-sky-400', labelKey: 'common.info' },
-  WARN: { icon: AlertTriangle, color: 'text-amber-500', bg: 'bg-amber-500/10', border: 'border-l-amber-500', leftBar: 'bg-amber-500', labelKey: 'common.warning' },
+  INFO: { icon: Info, color: 'text-sky-700 dark:text-sky-400', bg: 'bg-sky-500/8', border: 'border-l-sky-400', leftBar: 'bg-sky-400', labelKey: 'common.info' },
+  WARN: { icon: AlertTriangle, color: 'text-amber-700 dark:text-amber-400', bg: 'bg-amber-500/10', border: 'border-l-amber-500', leftBar: 'bg-amber-500', labelKey: 'common.warning' },
   ERROR: { icon: AlertCircle, color: 'text-destructive', bg: 'bg-destructive/10', border: 'border-l-rose-500', leftBar: 'bg-rose-500', labelKey: 'common.error' },
 }
 
@@ -576,7 +576,7 @@ export const LogPanel = memo(function LogPanel({ api, initialLogLevel, initialLo
               className="rounded-lg border border-border/50 bg-background/80 overflow-y-auto h-[calc(100vh-400px)] min-h-[320px] font-mono text-[12px]"
             >
               {displayedLines.length === 0 ? (
-                <div className="flex flex-col items-center justify-center py-6 text-muted-foreground/50">
+                <div className="flex flex-col items-center justify-center py-6 text-tertiary-foreground">
                   {parsedLines.length === 0 ? (
                     <MascotFigure variant="empty" size="md" className="mb-1" />
                   ) : (
@@ -590,7 +590,7 @@ export const LogPanel = memo(function LogPanel({ api, initialLogLevel, initialLo
               ) : (
                 <>
                   {filteredLines.length > MAX_DISPLAY_LINES && (
-                    <div className="px-3 py-1.5 text-[11px] text-muted-foreground/60 text-center border-b border-border/30">
+                    <div className="px-3 py-1.5 text-[11px] text-tertiary-foreground text-center border-b border-border/30">
                       {t('log.showRecentLogs', { max: MAX_DISPLAY_LINES, total: filteredLines.length })}
                     </div>
                   )}
@@ -621,11 +621,11 @@ export const LogPanel = memo(function LogPanel({ api, initialLogLevel, initialLo
                               )}
                             />
                             <Icon className={cn('h-3 w-3 shrink-0 mt-0.5', cfg.color)} />
-                            <span className="text-muted-foreground/50 shrink-0">{line.timestamp}</span>
+                            <span className="text-tertiary-foreground shrink-0">{line.timestamp}</span>
                             <Badge
                               variant="outline"
                               className={cn(
-                                'h-4 px-1 text-[9px] font-mono shrink-0 border-0',
+                                'h-4 px-1 text-[11px] font-mono shrink-0 border-0',
                                 cfg.bg,
                                 cfg.color,
                               )}
@@ -663,11 +663,11 @@ export const LogPanel = memo(function LogPanel({ api, initialLogLevel, initialLo
                             )}
                           />
                           <Icon className={cn('h-3 w-3 shrink-0 mt-0.5', cfg.color)} />
-                          <span className="text-muted-foreground/50 shrink-0">{line.timestamp}</span>
+                          <span className="text-tertiary-foreground shrink-0">{line.timestamp}</span>
                           <Badge
                             variant="outline"
                             className={cn(
-                              'h-4 px-1 text-[9px] font-mono shrink-0 border-0',
+                              'h-4 px-1 text-[11px] font-mono shrink-0 border-0',
                               cfg.bg,
                               cfg.color,
                             )}

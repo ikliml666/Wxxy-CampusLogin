@@ -25,7 +25,7 @@ export function SponsorCard({ open, onClose }: SponsorCardProps) {
         </div>
         <DialogHeader>
           <DialogTitle className="flex items-center gap-1.5 text-sm font-semibold">
-            <Heart className="h-4 w-4 shrink-0 fill-rose-500 text-rose-500" aria-hidden="true" />
+            <Heart className="h-4 w-4 shrink-0 fill-rose-500 text-rose-700 dark:text-rose-400" aria-hidden="true" />
             {t('sponsor.title')}
           </DialogTitle>
           <DialogDescription className="text-xs leading-relaxed">{t('sponsor.desc')}</DialogDescription>

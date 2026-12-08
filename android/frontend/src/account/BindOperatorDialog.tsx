@@ -223,7 +223,7 @@ export function BindOperatorDialog({ open, onOpenChange, bind, onCredChange }: B
                     <span className="shrink-0 text-muted-foreground">{t(o.labelKey)}</span>
                     {info ? (
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                         <span className="min-w-0 truncate font-mono font-medium">{info.account}</span>
                         {info.passwordSet && (
                           revealedOp === o.value ? (
@@ -246,7 +246,7 @@ export function BindOperatorDialog({ open, onOpenChange, bind, onCredChange }: B
                         )}
                       </span>
                     ) : (
-                      <span className="text-muted-foreground/60">{t('account.bindStatusNotBound')}</span>
+                      <span className="text-tertiary-foreground">{t('account.bindStatusNotBound')}</span>
                     )}
                   </div>
                 )

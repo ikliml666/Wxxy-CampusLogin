@@ -24,7 +24,7 @@ const SelectTrigger = React.forwardRef<
     {...props}
   >
     {icon && (
-      <span className="absolute left-3 top-0 bottom-0 flex items-center justify-center text-muted-foreground/50 pointer-events-none">
+      <span className="absolute left-3 top-0 bottom-0 flex items-center justify-center text-tertiary-foreground pointer-events-none">
         {icon}
       </span>
     )}

@@ -23,7 +23,7 @@ export function EmptyState({ icon: Icon, title, description, action, compact = f
       </div>
       <p className={cn('font-medium text-foreground/80', compact ? 'text-xs' : 'text-sm')}>{title}</p>
       {description && (
-        <p className={cn('text-muted-foreground/70 max-w-[280px]', compact ? 'text-[11px]' : 'text-xs')}>{description}</p>
+        <p className={cn('text-tertiary-foreground max-w-[280px]', compact ? 'text-[11px]' : 'text-xs')}>{description}</p>
       )}
       {action && <div className="mt-1.5">{action}</div>}
     </div>

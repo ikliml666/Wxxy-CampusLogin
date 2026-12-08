@@ -93,12 +93,12 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
           <CardContent className="p-4 space-y-3">
             <div className="flex items-center gap-3 min-w-0">
               <CardIcon className={bgStatus.isRunning ? 'bg-emerald-500/10' : 'bg-muted'}>
-                <Radar className={cn('h-5 w-5', bgStatus.isRunning ? 'text-emerald-500 animate-pulse' : 'text-muted-foreground')} />
+                <Radar className={cn('h-5 w-5', bgStatus.isRunning ? 'text-emerald-700 dark:text-emerald-400 animate-pulse' : 'text-muted-foreground')} />
               </CardIcon>
               <div className="min-w-0 flex-1">
                 <CardTitle>{t('monitor.networkStatusDetection')}</CardTitle>
               </div>
-              <Badge variant={bgStatus.isRunning ? 'success' : 'secondary'} className="text-[10px] h-[20px] shrink-0">
+              <Badge variant={bgStatus.isRunning ? 'success' : 'secondary'} className="text-[11px] h-[20px] shrink-0">
                 <Clock className="h-2.5 w-2.5 mr-1" />
                 {bgStatus.checkCount > 9999 ? `${(bgStatus.checkCount / 1000).toFixed(1)}k` : bgStatus.checkCount} {t('common.times')}
               </Badge>
@@ -151,7 +151,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
             {/* watcher 降级提示：后端监控循环崩溃后仅前台服务的通知还在跑，
                 不提示用户会以为检测照常（status_value.watcherFailed，重启后端复位） */}
             {bgStatus.watcherFailed === true && (
-              <div className="flex items-start gap-1.5 text-[11px] text-amber-600 dark:text-amber-400">
+              <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-[1px]" />
                 <span>{t('monitor.watcherFailed')}</span>
               </div>
@@ -188,7 +188,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
             </MonitorSettingRow>
             <MonitorSettingRow
               htmlFor="auto-login-ready"
-              icon={<LogIn className="h-4 w-4 text-blue-500" />}
+              icon={<LogIn className="h-4 w-4 text-blue-700 dark:text-blue-400" />}
               label={t('monitor.autoLoginWhenReady')}
             >
               <Switch
@@ -218,7 +218,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
           <CardContent className="space-y-4">
             <MonitorSettingRow
               htmlFor="network-name-check"
-              icon={<Wifi className="h-4 w-4 text-violet-500" />}
+              icon={<Wifi className="h-4 w-4 text-violet-700 dark:text-violet-400" />}
               label={t('monitor.campusNetworkVerification')}
               description={t('monitor.campusNetworkVerificationDesc')}
             >
@@ -269,7 +269,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                     <div className="h-8 flex items-center gap-1.5 px-3 text-sm font-mono bg-muted/50 border border-border/50 rounded-md text-muted-foreground flex-wrap overflow-hidden">
                       {campusNameList(config.requiredNetworkName || 'i-wxxy、iwxxy-2、iwxxy-3').join('、')}
                     </div>
-                    <p className="text-[10px] text-muted-foreground">{t('monitor.campusNetworkNameTip')}</p>
+                    <p className="text-[11px] text-muted-foreground">{t('monitor.campusNetworkNameTip')}</p>
                   </div>
                   <div className="space-y-1.5">
                     <Label className="text-xs font-medium text-muted-foreground">{t('monitor.campusGateway')}</Label>
@@ -277,7 +277,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                     <div className="h-8 flex items-center px-3 text-sm font-mono bg-muted/50 border border-border/50 rounded-md text-muted-foreground">
                       {config.campusGateway || '10.1.1.1'}
                     </div>
-                    <p className="text-[10px] text-muted-foreground">{t('monitor.campusGatewayTip')}</p>
+                    <p className="text-[11px] text-muted-foreground">{t('monitor.campusGatewayTip')}</p>
                   </div>
                 </div>
                 {/* 检测时间段:安卓后端 run_check_once 同样消费 campusCheckStart/EndMinutes,两平台均显示 */}
@@ -287,7 +287,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
                   <div className="flex shrink-0 items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-lg bg-sky-500/10 flex items-center justify-center shrink-0">
-                      <AlarmClock className="h-3.5 w-3.5 text-sky-500" />
+                      <AlarmClock className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400" />
                     </div>
                     <div className="min-w-0">
                       <Label htmlFor="campus-check-start-time" className="text-sm font-medium cursor-pointer">{t('monitor.campusCheckTimeRange')}</Label>
@@ -351,7 +351,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                       'h-7 inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 text-xs transition-colors duration-150',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                       hasGroups(config.campusCheckWindows)
-                        ? 'border-sky-500/40 bg-sky-500/10 text-sky-600 dark:text-sky-400'
+                        ? 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400'
                         : 'border-input bg-card text-muted-foreground',
                     )}
                   >
@@ -365,11 +365,11 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-lg bg-emerald-500/10 flex items-center justify-center shrink-0">
-                      <LogIn className="h-3.5 w-3.5 text-emerald-500" />
+                      <LogIn className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                     </div>
                     <div className="min-w-0">
                       <Label htmlFor="scheduled-login-time" className="text-sm font-medium cursor-pointer">{t('monitor.scheduledLoginTime')}</Label>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">{t('monitor.scheduledLoginTimeDesc')}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{t('monitor.scheduledLoginTimeDesc')}</p>
                     </div>
                   </div>
                   {/* Input 组件对 time 类型自带 relative w-full 包装层,直接作 flex 子项会吃满剩余空间使选择器悬中,外包 shrink-0 容器约束为内容宽 */}
@@ -408,11 +408,11 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                 <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <div className="w-7 h-7 rounded-lg bg-rose-500/10 flex items-center justify-center shrink-0">
-                      <LogOut className="h-3.5 w-3.5 text-rose-500" />
+                      <LogOut className="h-3.5 w-3.5 text-rose-700 dark:text-rose-400" />
                     </div>
                     <div className="min-w-0">
                       <Label htmlFor="scheduled-logout-time" className="text-sm font-medium cursor-pointer">{t('monitor.scheduledLogoutTime')}</Label>
-                      <p className="text-[10px] text-muted-foreground mt-0.5">{t('monitor.scheduledLogoutTimeDesc')}</p>
+                      <p className="text-[11px] text-muted-foreground mt-0.5">{t('monitor.scheduledLogoutTimeDesc')}</p>
                     </div>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
@@ -450,12 +450,12 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                 <div className="flex items-center gap-2 pt-1">
                   {(() => {
                     if (bgStatus.currentSsid) {
-                      return <Badge variant="outline" className="text-[10px]">{t('monitor.currentSsid', { ssid: bgStatus.currentSsid })}</Badge>
+                      return <Badge variant="outline" className="text-[11px]">{t('monitor.currentSsid', { ssid: bgStatus.currentSsid })}</Badge>
                     }
-                    return <Badge variant="outline" className="text-[10px] text-muted-foreground">{t('monitor.ssidNotObtained')}</Badge>
+                    return <Badge variant="outline" className="text-[11px] text-muted-foreground">{t('monitor.ssidNotObtained')}</Badge>
                   })()}
                   {bgStatus.onCampusNetwork !== undefined && (
-                    <Badge variant={bgStatus.onCampusNetwork ? 'success' : 'destructive'} className="text-[10px]">
+                    <Badge variant={bgStatus.onCampusNetwork ? 'success' : 'destructive'} className="text-[11px]">
                       {bgStatus.onCampusNetwork ? t('monitor.connectedToCampus') : t('monitor.notCampusNetwork')}
                     </Badge>
                   )}

@@ -111,7 +111,7 @@ function TabletShellInner() {
   const { handleOpenPortal, handleOpenSelfService, doLogin, isLoggingIn } = useAuth()
   const { handleToggleBackgroundCheck, handleTriggerCheck, handleToggleLatencyTest } = useMonitor()
   const { handleAddAccount, handleDeleteAccount, handleSwitchAccount, handleRenameAccount } = useAccount()
-  const { handleToggleLightMode, handleToggleNotification, handleSetAutoLaunch, handleSetTheme } = useSettings()
+  const { handleToggleLightMode, handleSetThemeMode, handleToggleNotification, handleSetAutoLaunch, handleSetTheme } = useSettings()
   // 删除账号属破坏性操作：二次确认开关开启时每次都要验证，不受验证时效影响
   const ensureDestructiveVerified = useDestructiveVerify()
 
@@ -374,7 +374,7 @@ function TabletShellInner() {
           open={themeOpen}
           onClose={() => setThemeOpen(false)}
           onSetTheme={handleSetTheme}
-          onToggleLightMode={handleToggleLightMode}
+          onSetThemeMode={handleSetThemeMode}
         />
       </Suspense>
 

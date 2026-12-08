@@ -173,7 +173,7 @@ export function LoginInfoDialog({
                     <button
                       type="button"
                       onClick={onClearPassword}
-                      className="text-[11px] text-muted-foreground hover:text-rose-500 transition-colors"
+                      className="text-[11px] text-muted-foreground hover:text-rose-800 dark:hover:text-rose-300 transition-colors"
                     >
                       {t('account.clearPassword')}
                     </button>

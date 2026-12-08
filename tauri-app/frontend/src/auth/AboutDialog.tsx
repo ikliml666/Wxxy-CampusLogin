@@ -300,7 +300,7 @@ function renderNotesLines(notes: string): ReactNode[] {
               <div className="flex items-center gap-1.5 mt-0.5">
                 <span className="text-sm text-muted-foreground">v{APP_VERSION}</span>
                 {updateInfo?.hasUpdate && (
-                  <span className="text-[10px] font-medium text-violet-600 border border-violet-300/60 rounded-full px-1.5 py-px leading-4 bg-violet-50">
+                  <span className="text-[11px] font-medium text-violet-700 dark:text-violet-400 border border-violet-300/60 rounded-full px-1.5 py-px leading-4 bg-violet-50">
                     v{updateInfo.latestVersion}
                   </span>
                 )}
@@ -343,8 +343,8 @@ function renderNotesLines(notes: string): ReactNode[] {
               variant="outline"
               className={cn(
 'w-full justify-center gap-2 h-[34px] text-xs mt-auto mb-3 rounded-lg',
-                updateInfo && !updateInfo.hasUpdate &&'border-emerald-300 bg-emerald-50/50 text-emerald-600',
-                updateInfo?.hasUpdate &&'border-violet-300 bg-violet-50/50 text-violet-600'
+                updateInfo && !updateInfo.hasUpdate &&'border-emerald-300 bg-emerald-50/50 text-emerald-700 dark:text-emerald-400',
+                updateInfo?.hasUpdate &&'border-violet-300 bg-violet-50/50 text-violet-700 dark:text-violet-400'
               )}
               onClick={handleCheckUpdate}
               disabled={checking || downloadState ==='downloading'}
@@ -359,15 +359,15 @@ function renderNotesLines(notes: string): ReactNode[] {
             <div className="mt-auto pt-4 space-y-3">
               <Button
                 variant="outline"
-                className="w-full justify-center gap-2 h-[34px] text-xs rounded-lg border-rose-200 bg-rose-50/60 text-rose-600 hover:bg-rose-100/70 hover:text-rose-600"
+                className="w-full justify-center gap-2 h-[34px] text-xs rounded-lg border-rose-200 bg-rose-50/60 text-rose-700 dark:text-rose-400 hover:bg-rose-100/70 hover:text-rose-800 dark:hover:text-rose-300"
                 onClick={() => setShowSponsor(true)}
               >
-                <Heart className="h-3 w-3 fill-rose-500 text-rose-500" aria-hidden="true" />
+                <Heart className="h-3 w-3 fill-rose-500 text-rose-700 dark:text-rose-400" aria-hidden="true" />
                 {t('about.sponsor')}
               </Button>
               <button
                 onClick={openGithub}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-violet-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded"
+                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-violet-800 dark:hover:text-violet-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded"
               >
                 <ExternalLink className="h-3 w-3" />
                 {t('about.githubRepo')}
@@ -384,7 +384,7 @@ function renderNotesLines(notes: string): ReactNode[] {
                 <MascotFigure variant="sponsor" size="sm" className="mb-1 shrink-0" />
                 <div className="text-center shrink-0">
                   <div className="flex items-center justify-center gap-1.5 text-base font-semibold">
-                    <Heart className="h-4 w-4 text-rose-500 fill-rose-500" aria-hidden="true" />
+                    <Heart className="h-4 w-4 text-rose-700 dark:text-rose-400 fill-rose-500" aria-hidden="true" />
                     {t('sponsor.title')}
                   </div>
                   <p className="text-xs text-muted-foreground mt-1">{t('sponsor.desc')}</p>
@@ -425,9 +425,9 @@ function renderNotesLines(notes: string): ReactNode[] {
                     // 上次（自动/手动）检查失败但本次检查成功：带出失败原因，不再笼统显示"已是最新"
                     <>
                       <div className="w-16 h-16 rounded-full bg-rose-50 flex items-center justify-center">
-                        <XCircle className="h-8 w-8 text-rose-400" />
+                        <XCircle className="h-8 w-8 text-rose-500 dark:text-rose-400" />
                       </div>
-                      <p className="text-sm font-medium text-rose-500">{t('about.lastCheckFailed')}</p>
+                      <p className="text-sm font-medium text-rose-700 dark:text-rose-400">{t('about.lastCheckFailed')}</p>
                       <p className="text-xs text-muted-foreground text-center max-w-xs break-words">{updateInfo.lastCheckError}</p>
                       <Button variant="outline" size="sm" className="text-xs" onClick={handleCheckUpdate} disabled={checking}>
                         {t('common.retry')}
@@ -437,18 +437,18 @@ function renderNotesLines(notes: string): ReactNode[] {
                     <>
                       <div className="flex flex-col items-center gap-2">
                         <div className="w-16 h-16 rounded-full bg-emerald-50 flex items-center justify-center">
-                          <Check className="h-8 w-8 text-emerald-500" />
+                          <Check className="h-8 w-8 text-emerald-700 dark:text-emerald-400" />
                         </div>
-                        <p className="text-base font-semibold text-emerald-600">{t('about.alreadyLatest')}</p>
+                        <p className="text-base font-semibold text-emerald-700 dark:text-emerald-400">{t('about.alreadyLatest')}</p>
                         <p className="text-sm text-muted-foreground">v{APP_VERSION}</p>
                       </div>
                       {/* 核心优势卡片 */}
                       <div className="grid grid-cols-3 gap-2.5 w-full max-w-[340px] mt-2">
                         {CORE_FEATURES.map((feat) => (
                           <div key={feat.titleKey} className="bg-white rounded-xl p-2.5 text-center shadow-sm border border-gray-100">
-                            <feat.icon className="h-4 w-4 text-violet-500 mx-auto mb-1" />
+                            <feat.icon className="h-4 w-4 text-violet-700 dark:text-violet-400 mx-auto mb-1" />
                             <div className="text-[11px] font-medium leading-tight">{t(feat.titleKey)}</div>
-                            <div className="text-[9px] text-muted-foreground mt-0.5 leading-tight">{t(feat.descKey)}</div>
+                            <div className="text-[11px] text-muted-foreground mt-0.5 leading-tight">{t(feat.descKey)}</div>
                           </div>
                         ))}
                       </div>
@@ -457,9 +457,9 @@ function renderNotesLines(notes: string): ReactNode[] {
                 ) : checkError ? (
                   <>
                     <div className="w-16 h-16 rounded-full bg-rose-50 flex items-center justify-center">
-                      <XCircle className="h-8 w-8 text-rose-400" />
+                      <XCircle className="h-8 w-8 text-rose-500 dark:text-rose-400" />
                     </div>
-                    <p className="text-sm text-rose-500 text-center max-w-xs">{checkError}</p>
+                    <p className="text-sm text-rose-700 dark:text-rose-400 text-center max-w-xs">{checkError}</p>
                     <Button variant="outline" size="sm" className="text-xs" onClick={handleCheckUpdate} disabled={checking}>
                       {t('common.retry')}
                     </Button>
@@ -483,11 +483,11 @@ function renderNotesLines(notes: string): ReactNode[] {
                 {/* 更新内容：常驻展示 releaseNotes 全文，超出可滚动；无 notes 时不留空白 */}
                 <div className="flex-1 min-h-0 flex flex-col">
                   <div className="flex items-center gap-1.5 mb-2 shrink-0">
-                    <Sparkles className="h-3.5 w-3.5 text-violet-500" />
+                    <Sparkles className="h-3.5 w-3.5 text-violet-700 dark:text-violet-400" />
                     <span className="text-xs font-semibold text-foreground">{t('about.releaseNotes')}</span>
                   </div>
                   {updateInfo.releaseNotes ? (
-                    <div className="flex-1 min-h-0 overflow-y-auto bg-white rounded-xl border border-gray-100 p-3.5 text-xs text-muted-foreground/80 leading-relaxed break-words [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:first:mt-0 [&_ul]:space-y-0.5 [&_li]:list-disc [&_li]:ml-4 [&_table]:w-full [&_th]:text-left [&_th]:px-2 [&_th]:py-1 [&_td]:px-2 [&_td]:py-1 [&_tr]:border-b [&_tr]:border-border/30 [&_p]:break-words [&_code]:break-all">
+                    <div className="flex-1 min-h-0 overflow-y-auto bg-white rounded-xl border border-gray-100 p-3.5 text-xs text-muted-foreground leading-relaxed break-words [&_h3]:text-sm [&_h3]:font-semibold [&_h3]:mb-2 [&_h3]:mt-4 [&_h3]:first:mt-0 [&_ul]:space-y-0.5 [&_li]:list-disc [&_li]:ml-4 [&_table]:w-full [&_th]:text-left [&_th]:px-2 [&_th]:py-1 [&_td]:px-2 [&_td]:py-1 [&_tr]:border-b [&_tr]:border-border/30 [&_p]:break-words [&_code]:break-all">
                       {renderNotesLines(updateInfo.releaseNotes)}
                     </div>
                   ) : (
@@ -500,7 +500,7 @@ function renderNotesLines(notes: string): ReactNode[] {
                 {/* 一键下载按钮 + 切换下载源入口（固定底部） */}
                 <div className="mt-auto pt-2">
                   <Button
-                    className="h-14 w-full rounded-xl bg-gradient-to-r from-violet-500 to-purple-500 hover:from-violet-600 hover:to-purple-600 text-white font-semibold text-base justify-center gap-2.5 shadow-md shadow-violet-500/20 transition-[background-color,color,box-shadow,transform]"
+                    className="h-14 w-full rounded-xl bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-700 hover:to-purple-700 text-white font-semibold text-base justify-center gap-2.5 shadow-md shadow-violet-500/20 transition-[background-color,color,box-shadow,transform]"
                     onClick={() => {
                       if (selectedMirror) {
                         handleDownload(selectedMirror)
@@ -562,15 +562,15 @@ function renderNotesLines(notes: string): ReactNode[] {
                           )}
                         >
                           {m.name ==='GitHub 官方' || m.name ==='GitHub'
-                            ? <Globe className="h-4 w-4 text-gray-400 shrink-0" />
-                            : <Server className="h-4 w-4 text-blue-400 shrink-0" />
+                            ? <Globe className="h-4 w-4 text-gray-500 dark:text-gray-400 shrink-0" />
+                            : <Server className="h-4 w-4 text-blue-500 dark:text-blue-400 shrink-0" />
                           }
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-medium truncate">{m.name}</div>
-                            <div className="text-[10px] text-muted-foreground truncate">{m.description}</div>
+                            <div className="text-[11px] text-muted-foreground truncate">{m.description}</div>
                           </div>
                           {selectedMirror === m.url && (
-                            <Check className="h-3.5 w-3.5 text-violet-500 shrink-0" />
+                            <Check className="h-3.5 w-3.5 text-violet-700 dark:text-violet-400 shrink-0" />
                           )}
                         </button>
                       ))}
@@ -584,7 +584,7 @@ function renderNotesLines(notes: string): ReactNode[] {
             {/* ------ selecting：准备下载中 ------ */}
             {downloadState ==='selecting' && (
               <div className="flex-1 flex flex-col items-center justify-center gap-3">
-                <Loader2 className="h-6 w-6 animate-spin text-violet-500" />
+                <Loader2 className="h-6 w-6 animate-spin text-violet-700 dark:text-violet-400" />
                 <p className="text-sm text-muted-foreground">{t('about.preparingDownload')}</p>
               </div>
             )}
@@ -594,7 +594,7 @@ function renderNotesLines(notes: string): ReactNode[] {
               <div className="flex-1 flex flex-col justify-center gap-4">
                 <div className="space-y-4">
                   <div className="flex items-center gap-2">
-                    <Loader2 className="h-5 w-5 animate-spin text-violet-500" />
+                    <Loader2 className="h-5 w-5 animate-spin text-violet-700 dark:text-violet-400" />
                     <span className="text-sm font-medium">{t('about.downloading')}</span>
                   </div>
                   <div className="space-y-2">
@@ -630,19 +630,19 @@ function renderNotesLines(notes: string): ReactNode[] {
             {downloadState ==='done' && (
               <div className="flex-1 flex flex-col justify-center gap-4">
                 <div className="space-y-4">
-                  <div className="flex items-center justify-center gap-2 text-emerald-600">
+                  <div className="flex items-center justify-center gap-2 text-emerald-700 dark:text-emerald-400">
                     <Check className="h-6 w-6" />
                     <span className="text-base font-medium">{t('about.downloadComplete')}</span>
                   </div>
                   <Button
-                    className="h-14 w-full rounded-xl bg-gradient-to-r from-emerald-500 to-green-500 hover:from-emerald-600 hover:to-green-600 text-white font-semibold text-base justify-center gap-2.5 shadow-md shadow-emerald-500/20 transition-[background-color,color,box-shadow,transform]"
+                    className="h-14 w-full rounded-xl bg-gradient-to-r from-emerald-700 to-green-700 hover:from-emerald-800 hover:to-green-800 text-white font-semibold text-base justify-center gap-2.5 shadow-md shadow-emerald-500/20 transition-[background-color,color,box-shadow,transform]"
                     onClick={handleInstall}
                   >
                     <Package className="h-5 w-5" />
                     {t('about.installUpdate')}
                   </Button>
                   {installError && (
-                    <div className="text-xs text-rose-500 bg-rose-50 rounded-xl p-3 break-all">
+                    <div className="text-xs text-rose-700 dark:text-rose-400 bg-rose-50 rounded-xl p-3 break-all">
                       {installError}
                     </div>
                   )}
@@ -657,11 +657,11 @@ function renderNotesLines(notes: string): ReactNode[] {
             {downloadState ==='error' && (
               <div className="flex-1 flex flex-col justify-center gap-4">
                 <div className="space-y-4">
-                  <div className="flex items-center justify-center gap-2 text-rose-500">
+                  <div className="flex items-center justify-center gap-2 text-rose-700 dark:text-rose-400">
                     <XCircle className="h-5 w-5" />
                     <span className="text-sm font-medium">{t('about.downloadFailed')}</span>
                   </div>
-                  <div className="text-xs text-rose-500 bg-rose-50 rounded-xl p-3">
+                  <div className="text-xs text-rose-700 dark:text-rose-400 bg-rose-50 rounded-xl p-3">
                     {downloadError}
                   </div>
                   <Button

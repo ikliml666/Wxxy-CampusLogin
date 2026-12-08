@@ -367,7 +367,7 @@ const CurfewListBlock = memo(function CurfewListBlock({
       <div className="flex items-center gap-1.5">
         <span className={cn('h-1.5 w-1.5 rounded-full', cut ? 'bg-red-500' : 'bg-emerald-500')} />
         <span className="text-[11px] font-medium text-muted-foreground">{title}</span>
-        <span className="ml-auto text-[11px] tabular-nums text-muted-foreground/60">{items.length}</span>
+        <span className="ml-auto text-[11px] tabular-nums text-tertiary-foreground">{items.length}</span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {items.map(name => {
@@ -378,8 +378,8 @@ const CurfewListBlock = memo(function CurfewListBlock({
               className={cn(
                 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]',
                 cut
-                  ? 'bg-red-500/10 text-red-600 dark:text-red-400'
-                  : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+                  ? 'bg-red-500/10 text-red-700 dark:text-red-400'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
                 // 当前连接的那一项描边：一眼看出「我现在正踩在这条规则上」
                 isCurrent && 'ring-1 ring-current',
               )}
@@ -454,7 +454,7 @@ const CurfewListBlock = memo(function CurfewListBlock({
                 {orphans.map(ssid => (
                   <div key={ssid} className="flex items-center gap-2 px-2 py-1.5 text-[12px] text-muted-foreground">
                     <span className="truncate">{ssid}</span>
-                    <span className="ml-auto shrink-0 text-[11px] text-muted-foreground/60">{t('network.wifiCurfewOrphan')}</span>
+                    <span className="ml-auto shrink-0 text-[11px] text-tertiary-foreground">{t('network.wifiCurfewOrphan')}</span>
                     <button type="button" aria-label={removeLabel(ssid)} title={removeLabel(ssid)} onClick={() => onChange(items.filter(it => it !== ssid))} className="inline-flex h-4 w-4 items-center justify-center rounded-full transition-colors hover:bg-destructive/10 hover:text-destructive">
                       <X className="h-3 w-3" />
                     </button>
@@ -510,7 +510,7 @@ const CurfewTimeline = memo(function CurfewTimeline({
             maxMinutes={switchMinutes}
             disabled={disabled}
             onCommit={minutes => onPrepareChange(minutes === switchMinutes ? 0 : (switchMinutes - minutes + 1440) % 1440)}
-            buttonClassName={cn('px-1 text-[13px] font-medium', muted && 'text-muted-foreground/50')}
+            buttonClassName={cn('px-1 text-[13px] font-medium', muted && 'text-tertiary-foreground')}
           />
         ) : (
           <InlineTimeEdit
@@ -522,7 +522,7 @@ const CurfewTimeline = memo(function CurfewTimeline({
             buttonClassName="px-1 text-[13px] font-medium"
           />
         )}
-        <span className="text-[10px] text-muted-foreground">{label}</span>
+        <span className="text-[11px] text-muted-foreground">{label}</span>
       </div>
     )
   }
@@ -597,7 +597,7 @@ const AdapterRow = memo(function AdapterRow({ adapter, isNightTarget, isCurrentO
           {/* 行1：名称 + 角色/运营商/出站目标/状态徽标 */}
           <div className="flex min-w-0 flex-wrap items-center gap-1.5">
             <span className="truncate text-sm font-medium">{adapter.name}</span>
-            {roleLabel && <span className="text-[10px] font-medium text-muted-foreground/80">{roleLabel}</span>}
+            {roleLabel && <span className="text-[11px] font-medium text-muted-foreground">{roleLabel}</span>}
             {badges}
           </div>
           {/* 行2：IP + 续租小按钮 + 跃点 chip（三样都是这张卡的标识，放同一行省高度） */}
@@ -612,7 +612,7 @@ const AdapterRow = memo(function AdapterRow({ adapter, isNightTarget, isCurrentO
                 disabled={renewing}
                 title={adapter.ip ? t('network.getNewIp') : t('network.refreshDhcp')}
                 aria-label={adapter.ip ? t('network.getNewIp') : t('network.refreshDhcp')}
-                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-amber-500/30 text-amber-600 transition-colors hover:border-amber-500/50 hover:bg-amber-500/10 disabled:opacity-60"
+                className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-amber-500/30 text-amber-700 dark:text-amber-400 transition-colors hover:border-amber-500/50 hover:bg-amber-500/10 disabled:opacity-60"
               >
                 <RefreshCw className={cn('h-3 w-3', renewing && 'animate-spin')} />
               </button>
@@ -621,20 +621,20 @@ const AdapterRow = memo(function AdapterRow({ adapter, isNightTarget, isCurrentO
           </div>
           {/* 行4：链路速率 + 实时上下行 + 接口累计字节（采样断档时只留累计） */}
           {traffic || formatSpeed(adapter.linkSpeed) ? (
-            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-muted-foreground/80">
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[11px] tabular-nums text-muted-foreground">
               {formatSpeed(adapter.linkSpeed) && (
-                <span className="text-muted-foreground/70">
+                <span className="text-tertiary-foreground">
                   {t('network.linkSpeed', { speed: formatSpeed(adapter.linkSpeed) })}
                 </span>
               )}
               {traffic?.rateValid && (
                 <>
-                  <span className="text-emerald-600 dark:text-emerald-400">↓ {formatBps(traffic.rxBps)}</span>
-                  <span className="text-sky-600 dark:text-sky-400">↑ {formatBps(traffic.txBps)}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400">↓ {formatBps(traffic.rxBps)}</span>
+                  <span className="text-sky-700 dark:text-sky-400">↑ {formatBps(traffic.txBps)}</span>
                 </>
               )}
               {traffic && (
-                <span className="text-muted-foreground/60">
+                <span className="text-tertiary-foreground">
                   {t('network.trafficTotal', { down: formatBytes(traffic.rxBytes), up: formatBytes(traffic.txBytes) })}
                 </span>
               )}
@@ -900,7 +900,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 gap-1 border-amber-500/30 text-[11px] text-amber-600 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-700"
+                    className="h-7 gap-1 border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-400 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-800"
                     onClick={handleOutboundRestore}
                     disabled={restoringOutbound}
                     title={t('network.nightRestoreNowHint')}
@@ -974,7 +974,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
               <div className="text-center py-8">
                 <Wifi className="h-10 w-10 text-muted-foreground/20 mx-auto mb-3" />
                 <p className="text-sm text-muted-foreground">{t('network.noAdapters')}</p>
-                <p className="text-xs text-muted-foreground/60 mt-1">{t('network.noAdaptersTip')}</p>
+                <p className="text-xs text-tertiary-foreground mt-1">{t('network.noAdaptersTip')}</p>
               </div>
             ) : (
               <div className="space-y-2">
@@ -1030,21 +1030,21 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                             className={cn(
                               'inline-flex shrink-0 items-center gap-1',
                               internetStatus[a.name].online
-                                ? 'text-emerald-600 dark:text-emerald-400'
-                                : 'text-red-600 dark:text-red-400',
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-red-700 dark:text-red-400',
                             )}
                           >
                             <Globe className="h-3.5 w-3.5" />
                             {!internetStatus[a.name].online && (
-                              <span className="text-[10px] font-medium">{t('network.internetOffline')}</span>
+                              <span className="text-[11px] font-medium">{t('network.internetOffline')}</span>
                             )}
                           </span>
                         )}
                         {a.status !== 'connected' && (
                           <Badge variant="outline" size="sm" className={cn(
-                            a.status === 'disabled' && 'border-red-500/30 text-red-600',
-                            a.status === 'disconnected' && 'border-gray-500/30 text-gray-500',
-                            a.status === 'enabledNoIp' && 'border-amber-500/30 text-amber-600',
+                            a.status === 'disabled' && 'border-red-500/30 text-red-700 dark:text-red-400',
+                            a.status === 'disconnected' && 'border-gray-500/30 text-gray-600 dark:text-gray-400',
+                            a.status === 'enabledNoIp' && 'border-amber-500/30 text-amber-700 dark:text-amber-400',
                           )}>
                             {t(`network.status.${a.status}`)}
                           </Badge>
@@ -1083,7 +1083,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                       size="sm"
                       className={`h-7 gap-1 text-[11px] ${
                         a.status === 'disabled'
-                          ? 'border-green-500/30 text-green-600 hover:border-green-500/50 hover:bg-green-500/10 hover:text-green-700'
+                          ? 'border-green-500/30 text-green-700 dark:text-green-400 hover:border-green-500/50 hover:bg-green-500/10 hover:text-green-800'
                           : 'border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10'
                       }`}
                       onClick={() =>
@@ -1113,7 +1113,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-7 gap-1 border-amber-500/30 text-[11px] text-amber-600 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-700"
+                          className="h-7 gap-1 border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-400 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-800"
                           onClick={handleOutboundRestore}
                           disabled={restoringOutbound || !config.enableNightOutboundSwitch}
                           title={t('network.outboundRestoreHint')}
@@ -1291,7 +1291,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
               {/* DNS 优化目标适配器：卡内 chip 多选，一键优化/恢复只作用于所选名单；收进同一行 */}
               <div className="flex items-center gap-1.5 flex-wrap">
                 {dnsAdapterCandidates.length === 0 ? (
-                  <p className="text-xs text-muted-foreground/60">{t('network.dnsAdapterEmpty')}</p>
+                  <p className="text-xs text-tertiary-foreground">{t('network.dnsAdapterEmpty')}</p>
                 ) : dnsAdapterCandidates.map(name => {
                   const selected = config.dnsOptimizeAdapters.includes(name)
                   return (
@@ -1317,7 +1317,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
               <div className="text-center py-6">
                 <Shield className="h-8 w-8 text-muted-foreground/20 mx-auto mb-2" />
                 <p className="text-sm text-muted-foreground">{t('network.clickToCheckDns')}</p>
-                <p className="text-xs text-muted-foreground/60 mt-1">{t('network.recommendedDnsTip')}</p>
+                <p className="text-xs text-tertiary-foreground mt-1">{t('network.recommendedDnsTip')}</p>
               </div>
             )}
             {dnsChecking && !dnsStatus && (
@@ -1338,8 +1338,8 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
             )}
             {dnsStatus && !dnsStatus.dohSupported && (
               <div className="flex items-center gap-2 p-2.5 rounded-lg bg-amber-500/5 border border-amber-500/10">
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                <span className="text-xs text-amber-600">{t('network.dohNotSupported')}</span>
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400 shrink-0" />
+                <span className="text-xs text-amber-700 dark:text-amber-400">{t('network.dohNotSupported')}</span>
               </div>
             )}
             {/* 操作按钮沉底：检测 / 一键优化 / 恢复自动获取（原在标题行右侧，随双卡并排移至卡底） */}

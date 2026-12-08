@@ -65,11 +65,11 @@ export const StatusBar = memo(function StatusBar({ onOpenPortal, onOpenSelfServi
   }, [statusText, statusState, campusWifi, campusWired, onCampusNetwork, t])
 
   const statusConfig = {
-    online: { color: 'text-emerald-500', dot: 'bg-emerald-500', bg: 'rgba(16, 185, 129, 0.12)' },
-    offline: { color: 'text-rose-500', dot: 'bg-rose-500', bg: 'rgba(244, 63, 94, 0.12)' },
-    loading: { color: 'text-blue-500', dot: 'bg-blue-500', bg: 'rgba(59, 130, 246, 0.12)' },
-    error: { color: 'text-rose-500', dot: 'bg-rose-500', bg: 'rgba(244, 63, 94, 0.12)' },
-    unknown: { color: 'text-amber-500', dot: 'bg-amber-500', bg: 'rgba(245, 158, 11, 0.12)' },
+    online: { color: 'text-emerald-700 dark:text-emerald-400', dot: 'bg-emerald-500', bg: 'rgba(16, 185, 129, 0.12)' },
+    offline: { color: 'text-rose-700 dark:text-rose-400', dot: 'bg-rose-500', bg: 'rgba(244, 63, 94, 0.12)' },
+    loading: { color: 'text-blue-700 dark:text-blue-400', dot: 'bg-blue-500', bg: 'rgba(59, 130, 246, 0.12)' },
+    error: { color: 'text-rose-700 dark:text-rose-400', dot: 'bg-rose-500', bg: 'rgba(244, 63, 94, 0.12)' },
+    unknown: { color: 'text-amber-700 dark:text-amber-400', dot: 'bg-amber-500', bg: 'rgba(245, 158, 11, 0.12)' },
   }
   const cfg = statusConfig[statusState] ?? statusConfig.unknown
 
@@ -163,7 +163,7 @@ export const StatusBar = memo(function StatusBar({ onOpenPortal, onOpenSelfServi
                 <TooltipTrigger asChild>
                   <button
                     onClick={onOpenSelfService}
-                    className="p-1.5 rounded-xl hover:bg-violet-500/10 text-muted-foreground hover:text-violet-600 transition-colors btn-physical group"
+                    className="p-1.5 rounded-xl hover:bg-violet-500/10 text-muted-foreground hover:text-violet-800 dark:hover:text-violet-300 transition-colors btn-physical group"
                     aria-label={t('statusbar.selfService')}
                   >
                     <HeadsetIcon className="h-3 w-3 transition-transform duration-300 group-hover:animate-icon-hover-wiggle" />

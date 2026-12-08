@@ -179,7 +179,7 @@ const QuickActionsCard = memo(function QuickActionsCard({
         <div className="grid grid-cols-2 gap-3">
           <Button variant="outline" className="h-auto py-3 justify-start gap-3" onClick={handleDhcpRenew} disabled={isDhcpRenewing}>
             <div className="w-8 h-8 rounded-full bg-blue-500/10 flex items-center justify-center shrink-0">
-              <RotateCcw className={cn('h-4 w-4 text-blue-500', isDhcpRenewing && 'animate-spin')} />
+              <RotateCcw className={cn('h-4 w-4 text-blue-700 dark:text-blue-400', isDhcpRenewing && 'animate-spin')} />
             </div>
             <div className="text-left">
               <div className="text-sm font-medium">{t('dashboard.dhcpRenew')}</div>
@@ -199,14 +199,14 @@ const QuickActionsCard = memo(function QuickActionsCard({
               } : {})}
             >
               <div className="w-8 h-8 rounded-full bg-amber-500/10 flex items-center justify-center shrink-0">
-                <RefreshCw className={cn('h-4 w-4 text-amber-500', isGettingNewIp && 'animate-spin')} />
+                <RefreshCw className={cn('h-4 w-4 text-amber-700 dark:text-amber-400', isGettingNewIp && 'animate-spin')} />
               </div>
               <div className="text-left">
                 <div className="text-sm font-medium">{t('dashboard.getNewIpPrimary')}</div>
                 <div className="text-[11px] text-muted-foreground">{isGettingNewIp ? t('dashboard.gettingNewIp') : t('dashboard.getNewIpDesc')}</div>
               </div>
               {/* 双适配器下点开的是适配器菜单：常驻 chevron 表明有更多选项（单适配器直接执行，不显示） */}
-              {isDualAdapter && <ChevronDown className={cn('ml-auto h-4 w-4 text-muted-foreground/60 transition-transform duration-200', adapterMenuOpen && 'rotate-180')} />}
+              {isDualAdapter && <ChevronDown className={cn('ml-auto h-4 w-4 text-tertiary-foreground transition-transform duration-200', adapterMenuOpen && 'rotate-180')} />}
             </Button>
             {createPortal(
               <AnimatePresence>
@@ -242,7 +242,7 @@ const QuickActionsCard = memo(function QuickActionsCard({
                         </div>
                         <div className="flex flex-col items-start">
                           <span className="truncate">{resolved.primary}</span>
-                          <span className="text-[10px] text-muted-foreground">{t('network.primary')}</span>
+                          <span className="text-[11px] text-muted-foreground">{t('network.primary')}</span>
                         </div>
                       </button>
                     )}
@@ -252,11 +252,11 @@ const QuickActionsCard = memo(function QuickActionsCard({
                         className="w-full flex items-center gap-3 px-3 py-2 text-[13px] font-medium hover:bg-muted/60 rounded-xl transition-colors"
                       >
                         <div className="w-7 h-7 rounded-lg bg-amber-500/10 flex items-center justify-center shrink-0">
-                          {secondaryAdapter?.wireless ? <Wifi className="h-3.5 w-3.5 text-amber-500" /> : <Cable className="h-3.5 w-3.5 text-amber-500" />}
+                          {secondaryAdapter?.wireless ? <Wifi className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" /> : <Cable className="h-3.5 w-3.5 text-amber-700 dark:text-amber-400" />}
                         </div>
                         <div className="flex flex-col items-start">
                           <span className="truncate">{resolved.secondary}</span>
-                          <span className="text-[10px] text-muted-foreground">{t('network.secondary')}</span>
+                          <span className="text-[11px] text-muted-foreground">{t('network.secondary')}</span>
                         </div>
                       </button>
                     )}
@@ -325,20 +325,20 @@ const AccountManageCard = memo(function AccountManageCard({ accounts, activeAcco
                   <span className="truncate font-mono text-foreground">{item.displayName || item.id}</span>
                 </span>
                 {isActive && (
-                  <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">{t('dashboard.current')}</span>
+                  <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{t('dashboard.current')}</span>
                 )}
               </div>
               {/* 学号：标签在上、值大字 */}
-              <p className="mt-2 text-[10px] leading-4 text-muted-foreground">{t('account.username')}</p>
+              <p className="mt-2 text-[11px] leading-4 text-muted-foreground">{t('account.username')}</p>
               <p className="truncate font-mono text-lg font-semibold leading-6 tracking-wide text-foreground">{item.user || '-'}</p>
               {/* 运营商品牌 chip + 密码状态 chip（与账号页一致） */}
               <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium', operatorChipClass(item.operator))}>
+                <span className={cn('inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium', operatorChipClass(item.operator))}>
                   {operatorKey ? t(operatorKey) : '-'}
                 </span>
                 <span className={cn(
-                  'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
-                  item.passwordSaved ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-muted text-muted-foreground'
+                  'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
+                  item.passwordSaved ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-muted text-muted-foreground'
                 )}>
                   {item.passwordSaved ? t('account.passwordChipSaved') : t('account.passwordChipUnset')}
                 </span>
@@ -358,7 +358,7 @@ const AccountManageCard = memo(function AccountManageCard({ accounts, activeAcco
                   type="button"
                   onClick={() => handleSwitchAccount(item.id)}
                   disabled={switchingAccount !== null}
-                  className="mt-3 flex w-full items-center justify-center gap-1 border-t border-border/50 pt-2 text-[10px] text-muted-foreground transition-colors hover:text-primary disabled:opacity-50"
+                  className="mt-3 flex w-full items-center justify-center gap-1 border-t border-border/50 pt-2 text-[11px] text-muted-foreground transition-colors hover:text-primary disabled:opacity-50"
                 >
                   <ArrowRightLeft className="h-3 w-3" />
                   {switchingAccount === item.id ? t('dashboard.switching') : t('dashboard.clickToSwitch')}
@@ -576,7 +576,7 @@ const SelfOnlineCard = memo(function SelfOnlineCard({ noAnimation, noEnterAnimat
       <>
         <div className="flex items-center justify-between p-3 rounded-xl bg-primary/5 shadow-[0_0_0_1px_rgba(59,130,246,0.06)]">
           <span className="text-xs text-muted-foreground">{t('dashboard.selfDeviceCount', { count: onlineList?.length ?? 0 })}</span>
-          {!revealed && <span className="text-[10px] text-muted-foreground/60">{t('dashboard.selfMaskedHint')}</span>}
+          {!revealed && <span className="text-[11px] text-tertiary-foreground">{t('dashboard.selfMaskedHint')}</span>}
         </div>
         {(onlineList ?? []).length > 0 && (
           <OnlineDeviceCardStack>
@@ -627,7 +627,7 @@ const SelfOnlineCard = memo(function SelfOnlineCard({ noAnimation, noEnterAnimat
         {!hasCred ? (
           <div className="text-center py-3">
             <p className="text-xs text-muted-foreground">{t('dashboard.selfNotConfigured')}</p>
-            <p className="text-[11px] text-muted-foreground/70 mt-1">{t('dashboard.selfNotConfiguredTip')}</p>
+            <p className="text-[11px] text-tertiary-foreground mt-1">{t('dashboard.selfNotConfiguredTip')}</p>
           </div>
         ) : renderBody()}
       </CardContent>
@@ -684,7 +684,7 @@ const SelfLogCard = memo(function SelfLogCard({ noAnimation, noEnterAnimation }:
       <>
         <div className="flex items-center justify-between p-3 rounded-xl bg-primary/5 shadow-[0_0_0_1px_rgba(59,130,246,0.06)]">
           <span className="text-xs text-muted-foreground">{t('dashboard.selfLogCount', { count: data?.total ?? 0 })}</span>
-          {!revealed && <span className="text-[10px] text-muted-foreground/60">{t('dashboard.selfMaskedHint')}</span>}
+          {!revealed && <span className="text-[11px] text-tertiary-foreground">{t('dashboard.selfMaskedHint')}</span>}
         </div>
         {(rows ?? []).map(row => (
           <div key={row.loginTime} className="flex items-center justify-between gap-2 p-3 rounded-xl bg-muted/30">
@@ -723,7 +723,7 @@ const SelfLogCard = memo(function SelfLogCard({ noAnimation, noEnterAnimation }:
         {!hasCred ? (
           <div className="text-center py-3">
             <p className="text-xs text-muted-foreground">{t('dashboard.selfNotConfigured')}</p>
-            <p className="text-[11px] text-muted-foreground/70 mt-1">{t('dashboard.selfNotConfiguredTip')}</p>
+            <p className="text-[11px] text-tertiary-foreground mt-1">{t('dashboard.selfNotConfiguredTip')}</p>
           </div>
         ) : renderBody()}
       </CardContent>
