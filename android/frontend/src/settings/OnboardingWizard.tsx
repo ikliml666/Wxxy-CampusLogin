@@ -255,6 +255,8 @@ export function OnboardingWizard({ open, onClose, onUpdateConfig, onLogin, isLog
               <div
                 key={i}
                 aria-hidden={!isTop}
+                // 层位序号（0 为顶卡）：CSS 按它给被盖住的卡分级压暗，层次靠明度而不是阴影
+                data-depth={Math.min(pos, 3)}
                 // 被盖住的卡仍在 DOM 里，仅靠 pointer-events-none 挡不住 Tab 聚焦，
                 // inert 才是「整棵子树不可交互/不可聚焦」的正确语义
                 inert={!isTop || isExiting}

@@ -590,29 +590,32 @@
   }
 
   /* 新手引导卡堆的卡面：与 glass-dock / app-outer-square 同一套语汇——
-     只用柔光阴影 + 顶部亮线区分层次，不要描边线（深色主题下单独加深）。
-     前两条阴影专门朝上：叠卡时后卡只从顶卡上方露出约 8~15px 的卡边，
-     顶卡把暗角投在这条卡边上，层与层才分得开；只留朝下的投影时，
-     四张白卡叠在一起就糊成一片看不出有几层。 */
+     只用柔光阴影 + 顶部亮线区分层次，不要描边线（深色主题下单独加深）。 */
   .onboarding-deck-card {
-    box-shadow:
-      0 -3px 12px -4px rgba(15, 23, 42, 0.34),
-      0 -14px 28px -20px rgba(15, 23, 42, 0.22),
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 8px 24px -8px rgba(15, 23, 42, 0.12),
-      0 28px 56px -20px rgba(15, 23, 42, 0.16),
-      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    /* 不外投影：卡片与遮罩背景的对比、层与层之间的明度台阶已经足够分层；
+       投影在叠卡时只会在露出的卡边上糊出一道脏晕（HIG materials.md：内容层不需要材质/深度效果）。 */
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
   }
 
-  /* 被顶卡盖住的卡：顶部内侧再压一层暗影，模拟上面那张卡压在它身上的投影。
-     露出的卡边只有十几像素，外阴影落在外面这一段太薄，内侧渐变才看得出来。 */
+  /* 叠层的层次靠明度，不靠阴影（HIG color.md「Primary / Secondary / Tertiary 表达层级」、
+     dark-mode.md「base 更暗使背景层后退，elevated 更亮使前景层前进」）。
+     后卡按所在层级依次压暗一档：露出的卡边是白→浅灰→灰的台阶，几张卡不再糊成同一片白；
+     用半透明覆盖而不是写死色值，任何主题的 --card 都自动跟着走。 */
   .onboarding-deck-card--behind::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    box-shadow: inset 0 16px 18px -16px rgba(15, 23, 42, 0.6);
+    background: rgba(15, 23, 42, 0.03);
     pointer-events: none;
+  }
+
+  .onboarding-deck-card--behind[data-depth='2']::before {
+    background: rgba(15, 23, 42, 0.055);
+  }
+
+  .onboarding-deck-card--behind[data-depth='3']::before {
+    background: rgba(15, 23, 42, 0.08);
   }
 
   .onboarding-deck-card::after {
@@ -634,17 +637,20 @@
   }
 
   .dark .onboarding-deck-card {
-    box-shadow:
-      0 -3px 12px -4px rgba(0, 0, 0, 0.55),
-      0 -14px 28px -20px rgba(0, 0, 0, 0.42),
-      0 1px 2px rgba(0, 0, 0, 0.35),
-      0 10px 30px -10px rgba(0, 0, 0, 0.6),
-      0 32px 64px -24px rgba(0, 0, 0, 0.7),
-      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
 
+  /* 深色下卡面本身就是 13% 明度，压暗要更重才有台阶；越往后越接近窗口底色，即「后退」 */
   .dark .onboarding-deck-card--behind::before {
-    box-shadow: inset 0 16px 18px -16px rgba(0, 0, 0, 0.62);
+    background: rgba(0, 0, 0, 0.12);
+  }
+
+  .dark .onboarding-deck-card--behind[data-depth='2']::before {
+    background: rgba(0, 0, 0, 0.2);
+  }
+
+  .dark .onboarding-deck-card--behind[data-depth='3']::before {
+    background: rgba(0, 0, 0, 0.28);
   }
 
   .dark .onboarding-deck-card::after {
