@@ -283,7 +283,8 @@ flowchart TD
 - NSIS 配置：`installMode = both`（按用户/按机器两种模式可选）、简体中文 + 英语双语、`installerHooks = ./windows/hooks.nsh`（自定义安装钩子）；
 - WebView2 采用 `downloadBootstrapper` 模式（安装时引导下载）；
 - 打包资源：吉祥物提示图、图标等（`resources/*`、`icons/*`）；
-- CSP 策略：`default-src 'self'`、`connect-src 'self' ipc://localhost`、`object-src 'none'` 等，收紧 webview 攻击面。
+- CSP 策略：`default-src 'self'`、`connect-src 'self' ipc://localhost`、`object-src 'none'` 等，收紧 webview 攻击面；
+- 默认主窗口：`app.windows[0]` 为 1368×889、最小 960×640、`center: true`、`visible: false` 起步。首次启动（无几何记忆）或落盘几何已离屏失效时，`app/lightweight.rs::fit_default_window` 会把这套默认尺寸按当前显示器工作区等比收缩并重新居中，然后才记录几何——默认尺寸按大屏定，小屏上不再超出工作区；用户自己拖出的几何照旧恢复，不受这条规则改写（启动路径 `app/startup.rs::setup_app` 与窗口重建路径 `app/window.rs::rebuild_main_window` 一致）。
 
 ---
 
