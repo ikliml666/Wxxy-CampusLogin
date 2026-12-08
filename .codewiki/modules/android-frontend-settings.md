@@ -90,7 +90,8 @@ flowchart TD
 
 - 顶卡：`pointer-events-auto`，可交互；
 - 飞出中的卡：`pointer-events-none`，但它浮在最上层（`zIndex` 高于所有层位），因此**不**加「被盖住」的层间暗影样式；
-- 其余被盖住的卡：额外挂 `onboarding-deck-card--behind` 呈现层间暗影，并与 `pointer-events-none` 一起生效。
+- 其余被盖住的卡：额外挂 `onboarding-deck-card--behind` 呈现层间暗影，并与 `pointer-events-none` 一起生效；
+- 每张卡都带 `data-depth={Math.min(pos, 3)}`（`pos` 为相对顶卡的层位序号，0 为顶卡，第 4 层起共用最深一档）：CSS 依据该序号给被盖住的卡分级压暗，卡堆的层次以明度分级表达。
 
 ## 常量字典（constants.ts）
 
