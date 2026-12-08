@@ -75,10 +75,11 @@ fsoft_page: android_frontend_auth.md
 
 ## 模块定位
 
-本模块是 Android 端前端的**认证操作与总览看板（Dashboard）层**，位于 `android/frontend/src/auth/` 目录下，承担两个核心职责：
+本模块是 Android 端前端的**认证操作与总览看板（Dashboard）层**，主体代码位于 `android/frontend/src/auth/` 目录下（其配色依赖的 Tailwind 主题扩展在 `android/frontend/tailwind.config.js`），承担三个核心职责：
 
 1. **认证操作的轻量封装**：`useAuth` Hook 把 Zustand 全局认证状态（`useAuthStore`）中的登录 / 登出 / 在线状态检查能力，与"打开校园认证门户""打开自助服务系统"两个外链跳转动作组合成一个统一的对外接口，供 App 外壳与 hero 状态卡直接调用。
 2. **可自定义布局的总览看板**：`DashboardPanel` 是 Android 端首页总览卡片的容器组件，提供快捷操作、账号管理、自助在线设备、自助上网记录、网络质量五张内置卡片，支持用户在编辑模式下增删、长按拖拽排序，支持宿主（App 外壳）通过 `extraCards` 注入自定义卡片。
+3. **关于与更新入口**：`AboutDialog` / `AboutDialogMobile` 承担版本信息展示、更新检查、镜像源选择与安装包下载安装的前端交互。
 
 该模块不直接实现底层协议（DHCP 续租、Portal 探测、登录请求等都由后端 Rust 命令完成），而是通过 `@/hooks/tauriApi` 暴露的 `tauriApiWithRetry` 调用桥接后端，并把多个 Zustand store 拼装成卡片所需的数据视图。
 
@@ -87,7 +88,7 @@ fsoft_page: android_frontend_auth.md
 ```mermaid
 flowchart LR
   subgraph AppShell["App 外壳（android_frontend_entrypoint_mocks）"]
-    App["App.tsx<br/>组合 DashboardPanel 与 useAuth"]
+    App["App.tsx<br/>组合 DashboardPanel / useAuth<br/>AboutDialog / AboutDialogMobile"]
   end
 
   subgraph AuthModule["android_frontend_auth"]
@@ -95,6 +96,7 @@ flowchart LR
     Panel["DashboardPanel<br/>卡片容器 + 编辑模式"]
     Cards["内置卡片<br/>QuickActions / AccountManage<br/>SelfOnline / SelfLog / NetworkQuality"]
     Edit["EditableCardItem<br/>长按拖拽排序"]
+    About["AboutDialog / AboutDialogMobile<br/>版本信息 + 更新下载"]
   end
 
   subgraph Stores["Zustand 全局状态（android_frontend_hooks）"]
@@ -119,10 +121,12 @@ flowchart LR
     ProtocolCmds["protocol_cmds.rs<br/>do_login / check_portal_status"]
     SelfCmds["self_service_cmds.rs<br/>query_self_dashboard<br/>query_self_online_log<br/>self_offline_session<br/>verify_biometric_identity"]
     SystemCmds["system_cmds.rs / quality_cmds.rs<br/>openExternal / dhcpRenewAll ..."]
+    UpdateCmds["update_cmds.rs<br/>check_update / get_mirror_urls<br/>download_update / install_update"]
   end
 
   App --> UseAuth
   App --> Panel
+  App --> About
   Panel --> Cards
   Panel --> Edit
   Cards --> AuthStore
@@ -139,6 +143,8 @@ flowchart LR
   UseAuth --> AuthStore
   Cards -->|"tauriApiWithRetry"| Backend
   UseAuth -->|"openExternal"| Backend
+  About -->|"checkUpdate / getMirrorUrls / downloadUpdate / installUpdate"| UpdateCmds
+  About --> ConfigStore
 ```
 
 ## 核心组件
@@ -249,6 +255,22 @@ export interface ExtraCardDef {
 
 宿主（App 外壳）可以传入如"总览 hero 状态卡""监控摘要卡"等自定义卡片，这些卡片的 `id` / `label` / `icon` 会被合并进 `allDefs`，与内置卡一起参与增删、排序与持久化；`render` 由宿主自行实现，接收 `editing` 标志以便在编辑模式下关闭交互动画。
 
+### `AboutDialog` / `AboutDialogMobile`（关于与更新对话框）
+
+同目录下的两份「关于」对话框共享同一套更新命令（`checkUpdate` / `getMirrorUrls` / `downloadUpdate` / `installUpdate` / `onDownloadProgress`），按形态二选一：
+
+- `AboutDialog.tsx`：宽屏横版双栏（320px 应用信息侧栏 + 更新仪表盘主区，`index.ts` 对外导出），内置一键下载、镜像源悬浮下拉（`MirrorSource`）、releaseNotes 逐行渲染与赞助内嵌页；缓存路径构造的 `updateInfo` 缺 `sha256Checksum` 时经 `ensureFullUpdateInfo` 重新拉取，避免下载 404 与安装被后端拒绝。
+- `AboutDialogMobile.tsx`：手机竖版单列，固定 `85dvh` 高度让更新内容只滚中间详情区（关闭按钮不被滚出屏幕）；更新渠道（`updateSource`：`mirror` / `github`）持久化在 `useConfigStore` 的 config 中并决定镜像尝试顺序，release 无 APK 资产时退回外链 Releases。
+
+两份对话框的语义色统一为**亮/暗成对写法**（此前多为单档 `*-500` / `*-600`）：成功态 `text-emerald-700 dark:text-emerald-400`、警告态 `text-rose-700 dark:text-rose-400`、强调态 `text-violet-700 dark:text-violet-400`，下载/安装主按钮的渐变同时加深为 `from-emerald-700 to-green-700`、`from-violet-600 to-purple-600`；图标与徽标同理（`text-gray-500 dark:text-gray-400`、`text-blue-500 dark:text-blue-400`）。辅助文字的最小字号同时从 `text-[9px]` / `text-[10px]` 抬到 `text-[11px]`，releaseNotes 正文的 `text-muted-foreground/80` 也改回实色 `text-muted-foreground`——用透明度叠加做层级会把文字对比度一路压下去，现在层级差异交给语义令牌表达。
+
+### 主题令牌（`android/frontend/tailwind.config.js`）
+
+Android 前端工程根目录（`android/frontend/`）的 `tailwind.config.js` 定义了全站的 Tailwind 主题扩展，本模块对话框的配色直接建立在它之上：
+
+- `colors.tertiary.foreground` → `hsl(var(--tertiary-foreground))`：对应 HIG 的 tertiary label 语义层，比 `muted`（secondary）弱一档但仍是实色，对比度保持 4.5:1；文字层级改由语义令牌表达，不再靠 `text-*/50` 的透明度叠加制造（叠加会把文字压到约 2.4:1）。
+- `fontFamily.sans`：改为**系统字体优先**的显式回退链（`system-ui` → `-apple-system` → `BlinkMacSystemFont` → `"Segoe UI Variable Text"` → `"Segoe UI"` → `Roboto` → `"Helvetica Neue"` → `"PingFang SC"` → `"Microsoft YaHei"` → `"Noto Sans SC"`）。原栈首位是并未加载字体文件的 `Inter`，实际一直靠回退渲染；显式链让 Windows 取 Segoe UI Variable、macOS 取 SF、中文落到雅黑/思源。
+
 ## 与其他模块的关系
 
 - **[android_frontend_hooks](android-frontend-hooks.md)**：`useAuth` 与 `DashboardPanel` 深度依赖 `useAuthStore`、`useConfigStore`、`useQualityStore`、`useLogToastStore`、`useGlowAnimation`、`useAsyncLock`、`useFormFactor`、`tauriApiWithRetry` 等。这些 store 的字段定义与订阅方式在该模块文档中详述。
@@ -257,7 +279,7 @@ export interface ExtraCardDef {
 - **[android_frontend_settings](android-frontend-settings.md)**：卡片依赖 `AccountItem`（账号档案类型）、`Config`（配置类型）、`operatorLabelKey`（运营商后缀到 i18n key 的映射）。
 - **[android_frontend_shared_ui_components](android-frontend-shared-ui-components.md)**：`AnimatedCard`、`CardHeader` / `CardContent` / `CardTitle` / `CardDescription`、`Button`、`Badge`、`EmptyState` 等基础 UI 原语。
 - **[android_frontend_utilities_libraries](android-frontend-utilities-libraries.md)**：`cn` / `extractErrorMessage` / `safeStorage`（`lib/utils.ts`）、`resolveQualityDisplay`（`lib/latency.ts`）、framer-motion 的 `m` 组件（用于拖拽动画）。
-- **android_backend_tauri**：所有后端命令通过 `tauriApiWithRetry` 桥接，涉及 `protocol_cmds.rs`（登录 / Portal 状态）、`self_service_cmds.rs`（自助仪表盘 / 在线日志 / 会话注销 / 生物识别验证）、`system_cmds.rs`（打开外链）等。
+- **android_backend_tauri**：所有后端命令通过 `tauriApiWithRetry` 桥接，涉及 `protocol_cmds.rs`（登录 / Portal 状态）、`self_service_cmds.rs`（自助仪表盘 / 在线日志 / 会话注销 / 生物识别验证）、`system_cmds.rs`（打开外链）、`update_cmds.rs`（检查更新 / 镜像源 / 下载 / 安装）等。
 
 ## 构建与运行
 
@@ -266,6 +288,7 @@ export interface ExtraCardDef {
 - 构建脚本：`android/frontend/package.json` 中 `build`（`tsc --noEmit && vite build`）、`dev`（`vite --host`，端口 5174）、`typecheck`（`tsc --noEmit`）。
 - Vite 配置：`android/frontend/vite.config.ts`，别名 `@` 指向 `./src`，`manualChunks` 按依赖分桶，把 `react` / `framer-motion` / `gsap` / `@radix-ui` / `@tauri-apps` / i18next 系（`i18next`、`react-i18next`、`i18next-browser-languagedetector`）/ `lucide-react` / `tailwind-merge` / `zustand` / `use-sync-external-store` 分别拆为 `vendor-react` / `vendor-motion` / `vendor-gsap` / `vendor-radix` / `vendor-tauri` / `vendor-i18n` / `vendor-misc` 独立 vendor chunk：应用代码独占 index，规避主包超 500kB 警告线，本地加载总量不变而缓存粒度更稳。`@vladmandic/human` 刻意不收——它是 `faceService` 动态 import 的惰性边界，纳入静态 chunk 会让首屏背上约 1.5MB 的 tfjs。
 - 依赖：`react@^19`、`zustand@^5`、`framer-motion@^12`、`gsap@^3`、`i18next` + `react-i18next`（卡片标题全部走 i18n key，如 `dashboard.quickActions`）、`lucide-react`（图标）。
+- 样式配置：`android/frontend/tailwind.config.js` 提供语义色板（含 `tertiary.foreground`）、`fontFamily.sans` 系统字体栈与动画关键帧；`android/frontend/postcss.config.js` 负责 Tailwind 与 autoprefixer 的 PostCSS 接入。
 
 ## 关键设计要点
 
@@ -274,3 +297,4 @@ export interface ExtraCardDef {
 3. **并发与生命周期防护**：`useAsyncLock` 防按钮重复点击；`useSelfCardFetch` 的 `fetchLockRef` 防同一学号并发查询；`mountedRef` 在 StrictMode 二次 setup 时恢复 `true`，避免 dev 模式下 setTimeout 回调里 setState 被吞掉。
 4. **布局迁移与黑名单**：宿主新增的 extra 卡能在老用户本地布局中自动补位（`start` 位插入），但用户主动删除的卡不会因版本升级而"复活"，黑名单机制同时持久化在 `safeStorage` 中。
 5. **WebView 适配**：长按拖拽采用自研手势而非 framer-motion `drag`，并通过 `document.addEventListener('touchmove', preventDefault, { passive: false })` 阻止浏览器滚动接管，保证移动端 WebView 下拖拽体验。
+6. **文字层级靠语义令牌而非透明度**：可读性优先于视觉层级——语义色一律成对写 `*-700` / `dark:*-400`，辅助文字最小 11px 且用实色 `muted-foreground`，层级差异交给 `tertiary` 令牌表达，避免 `text-*/50` 叠加把对比度压到不可读区间。

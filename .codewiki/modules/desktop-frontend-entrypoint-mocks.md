@@ -92,15 +92,15 @@ flowchart TD
 
 ### 2. `initTheme()` —— 首帧主题落定
 
-读取 `localStorage`（经 `safeStorage` 容错包装）三个键，在 React 渲染前直接改写 `<html>` 元素，避免"先默认后跳转"的闪烁：
+读取 `localStorage`（经 `safeStorage` 容错包装）并在 React 渲染前直接改写 `<html>` 元素，避免"先默认后跳转"的闪烁：
 
 | localStorage 键 | 逻辑 | 落定结果 |
 | --- | --- | --- |
-| `campus-light-mode` | 等于 `'1'` → 浅色；否则深色 | `dark` class 与 `data-light="1"` 属性互斥设置 |
+| 明暗（判据改为读 `useThemeStore.getState().isLightMode`） | 不再自写判据；store 的初始状态已按 `campus-theme-mode` → 旧版 `campus-light-mode` → 配置的优先级算出结果，并解析了 `system` 档的真实值 | `dark` class 与 `data-light="1"` 属性互斥设置 |
 | `campus-theme` | 命中 `VALID_THEMES` 且非 `default` | 追加 `theme-<name>` class |
 | `campus-glass-level` | 命中 `VALID_GLASS_LEVELS`（`off/standard/ultra`） | `data-glass` 属性，缺省 `ultra` |
 
-> `VALID_THEMES` / `VALID_GLASS_LEVELS` 定义在 `tauri-app/frontend/src/settings/constants.ts`，主题与玻璃档的业务语义详见 [desktop_frontend_settings.md](desktop-frontend-settings.md)。`safeStorage` 的异常回退（localStorage 被禁时降级到内存 Map）见 [desktop_frontend_utilities_libraries.md](desktop-frontend-utilities-libraries.md)。
+> 明暗一行是本轮修正的重点：入口原先只看 `campus-light-mode === '1'`，那套独立判据在 `system` 档上会把首帧与运行时拆开（首帧按深色渲染、运行时再按系统浅色切换）。外观三档的存储键协作、`resolveLight` / `persistMode` 等成员见 [desktop_frontend_utilities_libraries.md](desktop-frontend-utilities-libraries.md)，主题与玻璃档的业务语义详见 [desktop_frontend_settings.md](desktop-frontend-settings.md)。`VALID_THEMES` / `VALID_GLASS_LEVELS` 定义在 `tauri-app/frontend/src/settings/constants.ts`；`safeStorage` 的异常回退（localStorage 被禁时降级到内存 Map）见 [desktop_frontend_utilities_libraries.md](desktop-frontend-utilities-libraries.md)。
 
 ### 3. `setupCrashRecovery()` —— GPU/渲染崩溃自愈
 

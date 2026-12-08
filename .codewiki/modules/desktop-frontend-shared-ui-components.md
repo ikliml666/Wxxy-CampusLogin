@@ -256,7 +256,7 @@ flowchart TD
 - **依赖的基础设施**：
   - [desktop_frontend_utilities_libraries](desktop-frontend-utilities-libraries.md) — `cn()` 类合并、`extractErrorMessage`。
   - [desktop_frontend_hooks](desktop-frontend-hooks.md) — `useAnimationProfile`（倾斜开关）、`useThemeStore`（主题令牌）、`useQualityStore`（刷新率驱动 easing）。
-- **Android 端对照**：移动端有一份功能对齐但独立的组件集，见 [android_frontend_shared_ui_components](android-frontend-shared-ui-components.md)（含 `MobileQuickActions`、`card.tsx` 等桌面端没有的文件），两端通过复制而非共享代码演进。
+- **Android 端对照**：移动端有一份功能对齐但独立的组件集，见 [android_frontend_shared_ui_components](android-frontend-shared-ui-components.md)（除 `MobileQuickActions` 外，还含 `layout/` 下的 `TitleBar` / `RightPanel` / `DockNav` / `BottomNav`、`tablet/TabletShell` 与 `ui/empty-state.tsx` 等桌面端没有的文件），两端通过复制而非共享代码演进。
 
 ## 设计约束与历史缺陷记录
 

@@ -41,6 +41,7 @@ source_files:
   - tauri-app/frontend/src/shared/ui-constants.ts
   - tauri-app/frontend/src/shared/ui-types.ts
   - android/frontend/src/hooks/useConfigStore.snapshot.test.ts
+  - android/frontend/src/hooks/useThemeStore.test.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: android_frontend_hooks.md
@@ -82,7 +83,7 @@ flowchart TB
             auth["useAuthStore<br/>登录/注销 + checkOnline"]
             qual["useQualityStore<br/>网络质量 + 更新状态"]
             logt["useLogToastStore<br/>日志 + 限流 Toast"]
-            theme["useThemeStore<br/>主题/浅色/玻璃档 DOM 副作用"]
+            theme["useThemeStore<br/>外观模式(light/dark/system) / 玻璃档 DOM 副作用"]
             panel["useAdapterStore<br/>面板导航（已瘦身为 activePanel）"]
         end
         subgraph startup["启动编排"]
@@ -166,7 +167,7 @@ flowchart LR
 | `useAuthStore` | 登录/注销流程、在线状态（`status`）、后台巡检状态（`bgStatus`） | `withTimeout` 60s 防按钮永久禁用；`checkOnline` 模块级锁串行化；校园网检测失败判离线分支；登录成功跳过立即复查（避免状态闪烁），失败才复查；登录后质量探测与 60s 内已有结果节流；`setStatusStable` 按引用比较避免无效重渲染，后台状态归并亦按 `JSON.stringify` 内容比较复用旧 `bgStatus` 引用 |
 | `useQualityStore` | 网络质量、DNS DoH 状态、更新可用/版本/更新弹窗 | `refreshQuality` 带锁 + 500ms 冷却；`setNetworkQuality` 记录 `lastQualityResultTime` 供登录后节流判断 |
 | `useLogToastStore` | 日志条目（上限 `MAX_LOG_ENTRIES`，重复内容累计 ×N）与 Toast（上限 4 条） | 同标题去重（防双通道重复刷屏）；非前台时普通 toast 入队跳过（带动作按钮的除外）；淘汰最旧 toast 时同步清理定时器 |
-| `useThemeStore` | 主题名、浅色模式、自定义主题色、玻璃档位 | `initTheme` 从 storage/配置初始化；store 订阅副作用直接切 `<html>` 的 class/data 属性与 CSS 变量（`--primary` 等），custom 主题走 `hexToHsl`；首帧前由 `main.tsx initTheme()` 先落一次避免闪烁 |
+| `useThemeStore` | 主题名、外观模式（`themeMode`）、浅色派生值、自定义主题色、玻璃档位 | `initTheme` 从 storage/配置初始化；`themeMode` 是权威状态（`light`/`dark`/`system`），`isLightMode` 由 `resolveLight(mode)` 派生出当前真实明暗（`system` 档查 `prefers-color-scheme`），`setThemeMode(mode)` 一次写两者；`readStoredMode`/`inferModeFromLightStorage` 分别读 `campus-theme-mode` 与旧版 `campus-light-mode` 键（旧键保证升级后浅色偏好不被配置默认值覆盖），`persistMode` 双写两键供首帧脚本使用；系统外观 `change` 事件仅在 `system` 档下推动派生值；store 订阅副作用直接切 `<html>` 的 class/data 属性与 CSS 变量（`--primary` 等），custom 主题走 `hexToHsl`；首帧前由 `main.tsx initTheme()` 先落一次避免闪烁 |
 | `useAdapterStore` | 面板导航 | 安卓端网卡数据链已删除，仅保留 `activePanel`/`setActivePanel` 供 DockNav/TabletShell/SettingsPanel 导航 |
 
 ### 4. 运行时行为 Hook

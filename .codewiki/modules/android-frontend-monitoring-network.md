@@ -27,12 +27,13 @@ fsoft_page: android_frontend_monitoring_network.md
 
 ## 概述
 
-本模块是 Android 前端中负责**网络状态监控**与 **DNS 优化**的部分，由监控逻辑 Hook、网络面板渲染层（`NetworkPanel` 与纯展示的 `AccessCard`）与一份后台巡检状态类型契约组成：
+本模块是 Android 前端中负责**网络状态监控**与 **DNS 优化**的部分，由监控逻辑 Hook、网络面板渲染层（`NetworkPanel` 与纯展示的 `AccessCard`）、监控/质量页渲染层（`MonitorPanel`、`QualityPanel`、`StatusBar`、`NetworkQualityCapsule`、`LatencyTimeline`）与一份后台巡检状态类型契约组成：
 
 - `useMonitor`（`android/frontend/src/monitor/useMonitor.ts`）：管理后台检查（定时校园网/在线状态巡检）与延迟测试的启停，处理配置持久化、运行时权限请求与前后台状态同步。
 - `NetworkPanel`（`android/frontend/src/network/NetworkPanel.tsx`）：网络面板渲染层，承载**执行通道权限卡**、**WiFi 就寝守则**（断开/放行名单、准备/切换/恢复三节点时刻、弱信号阈值、试运行与立即执行调试）与**私人 DNS（DoT）**一键设置，是本模块 DNS 优化的唯一入口。
 - `AccessCard`（`android/frontend/src/network/AccessCard.tsx`）：面板顶部的**统一权限卡**，集中展示 Shizuku / root 执行通道状态与系统设置（`WRITE_SECURE_SETTINGS`）写入能力，并提供通道模式选择、Shizuku 授权、复制 adb 授权命令与一键刷新；就寝守则与私人 DNS 两张功能卡不再各自引导授权。
-- `BackgroundStatus`（`android/frontend/src/monitor/types.ts`）：后端 `status_value` 展平后的巡检状态快照类型，含 `coreAlive` / `notificationStale` 等存活判定字段（见「核心职责」第 3 节）。
+- `BackgroundStatus`（`android/frontend/src/monitor/types.ts`）：后端 `status_value` 展平后的巡检状态快照类型，含 `coreAlive` / `notificationStale` 等存活判定字段（见「核心职责」第 4 节）。
+- `MonitorPanel` / `QualityPanel` / `StatusBar` / `NetworkQualityCapsule` / `LatencyTimeline` / `LatencyComponents`（`android/frontend/src/monitor/`）：监控与质量页的渲染层——巡检控制条（启停、间隔、立即检测、watcher 降级提示）、校园网校验与定时登录/注销设置、四类质量详情的横滑页、状态栏状态点与顶部延迟胶囊、分段延迟时间轴。本批改动只涉及展示层排版：辅助文字统一 11px、透明度叠加改用 `tertiary-foreground` 语义令牌、彩色文字浅色档加深一阶（见「核心职责」第 3 节）。
 
 `useMonitor` 是「只持逻辑、不渲染 UI」的纯 Hook 层，上层组件（如 `SettingsPanel`、`MonitorPanel`）仅消费其返回值，保持组件薄、逻辑可测；`NetworkPanel` 的交互状态（就寝守则名单、DoT 状态、执行通道自检、系统设置写入权限）全部内聚在组件内，只经 `useConfigStore` 自订阅配置、经 `tauriApiWithRetry` 调后端，再把状态以 props 下发给纯展示的 `AccessCard`；`BackgroundStatus` 则由上述 Hook 与事件监听共同写入 `useAuthStore.bgStatus`。
 
@@ -42,13 +43,15 @@ fsoft_page: android_frontend_monitoring_network.md
 flowchart TB
     subgraph UI["渲染层组件"]
         SP["SettingsPanel 等设置面板"]
-        SHELL["App 外壳（挂载 SettingsPanel / NetworkPanel）"]
+        SHELL["App 外壳（挂载 SettingsPanel / NetworkPanel / 监控与质量页）"]
     end
 
     subgraph MOD["本模块"]
         UM["useMonitor"]
         UD["NetworkPanel<br/>就寝守则 / 私人 DNS"]
         AC["AccessCard<br/>执行通道 + 系统设置写入权限卡"]
+        MP["MonitorPanel / QualityPanel<br/>巡检控制 / 质量详情"]
+        SB["StatusBar / NetworkQualityCapsule<br/>LatencyTimeline / LatencyComponents"]
     end
 
     subgraph STORE["Zustand 领域 Store"]
@@ -79,6 +82,12 @@ flowchart TB
 
     SP --> UM
     SHELL --> UD
+    SHELL --> MP
+    SHELL --> SB
+    MP --> QS
+    MP --> CS
+    SB --> QS
+    SB --> AS
     UM --> AS
     UM --> QS
     UM --> CS
@@ -141,7 +150,7 @@ flowchart TB
 **WiFi 就寝守则卡**——总开关 `enableWifiCurfew`、准备提前量 `nightPrepareMinutes`、恢复时刻 `nightRestoreMinutes`、断开名单 `wifiCurfewExcluded`、放行名单 `wifiCurfewAllowed`、弱信号阈值 `wifiCurfewWeakRssi`（执行通道 `wifiCurfewChannel` 的选择已上移到 `AccessCard`）。
 
 - **夜间时序条（三节点）**：就寝守则卡片顶部的时序条展示**准备 → 切换 → 恢复**三个节点（源码注释称「三件事就是这张卡片的全部行为，时间就地可改」），准备与恢复两个节点的时刻可就地编辑、切换节点静态展示：
-  - **准备节点**（`network.curfewPrepNode`，`id="wifi-curfew-prepare-time"`）：新增节点，由 `nightPrepareMinutes` 驱动。`prepareMinutes = min(180, max(0, nightPrepareMinutes ?? 0))`（0 = 关，上限 180 分钟，与后端 `prepare_lead_minutes` 同口径）；显示/编辑的都是**时刻** `prepareAt = (切换时刻 - prepareMinutes + 1440) % 1440`，可编辑范围 `[prepareMinAt, todaySwitchMinutes]`（`prepareMinAt = 切换时刻 - 180`），同样用 `InlineTimeEdit`。`commitPrepareAt(at)` 把时刻换回提前量写回 `nightPrepareMinutes`：把准备时刻拖到切换时刻本身即等于关闭准备（写 `0`），此时文本置灰（`text-muted-foreground/50`）。
+  - **准备节点**（`network.curfewPrepNode`，`id="wifi-curfew-prepare-time"`）：新增节点，由 `nightPrepareMinutes` 驱动。`prepareMinutes = min(180, max(0, nightPrepareMinutes ?? 0))`（0 = 关，上限 180 分钟，与后端 `prepare_lead_minutes` 同口径）；显示/编辑的都是**时刻** `prepareAt = (切换时刻 - prepareMinutes + 1440) % 1440`，可编辑范围 `[prepareMinAt, todaySwitchMinutes]`（`prepareMinAt = 切换时刻 - 180`），同样用 `InlineTimeEdit`。`commitPrepareAt(at)` 把时刻换回提前量写回 `nightPrepareMinutes`：把准备时刻拖到切换时刻本身即等于关闭准备（写 `0`），此时文本置灰（语义令牌 `text-tertiary-foreground`）。
   - **切换节点**（`network.curfewSwitchNode`）：今日切换时刻静态展示、不可编辑（计算口径见下方「切换时刻展示」）。
   - **恢复节点**（`network.curfewRestoreNode`，`id="wifi-curfew-restore-time"`）：用 `InlineTimeEdit` 编辑恢复时刻（见下方「恢复时刻」）。
 - **恢复时刻**：改用自绘的 `InlineTimeEdit`——静态时是可点的时间文本，点击展开「时 : 分」两个数字输入，焦点离开编辑区或 Enter 提交（钳到 `[minMinutes, maxMinutes]`），Escape 还原；不再用原生 `<input type="time">`（安卓 WebView 不弹时间选择器、WebView2 段编辑常只生效一半）。可编辑范围 05:00–22:59，`0` / 越界一律按默认 07:30 显示，与后端 `restore_start_minutes` 的归一化同口径（上限必须早于 23:00，否则恢复窗为空、永不还原）。
@@ -185,8 +194,18 @@ DOT_PRESETS  = [ALI_DOT_HOST, 'dot.pub']  // 另一家为腾讯 DoT，主机名�
 - 无「恢复自动获取」动作；
 - 无 DNS 优化适配器门槛检查（setup 直接执行）；
 
+**NetworkPanel 的展示层排版**：就寝守则与私人 DNS 卡片的辅助文字（准备节点关闭置灰、名单计数、「未保存 / 锁定」标记、调试结果行、私人 DNS 未授权短提示）统一提到 `text-[11px]`，透明度叠加改为语义令牌 `text-tertiary-foreground`，彩色文字改 `text-*-700 dark:text-*-400`（详见下方「核心职责」第 3 节的统一约定）。
 
-### 3. `BackgroundStatus` — 后台巡检状态契约
+
+### 3. 监控与质量页展示层 — 排版与语义色统一
+
+`android/frontend/src/monitor/` 下的 `MonitorPanel`、`QualityPanel`、`StatusBar`、`NetworkQualityCapsule`、`LatencyTimeline` 与 `LatencyComponents` 承担监控页与质量页的全部渲染：`MonitorPanel` 的巡检控制条（启停开关、间隔输入、立即检测、watcher 降级提示）与校园网校验/定时登录注销设置、`QualityPanel` 的四类质量详情横滑页与指标说明弹窗、`StatusBar` 的状态点与运营商徽标、`NetworkQualityCapsule` 的顶栏延迟胶囊与 hover 详情层、`LatencyTimeline` 的分段延迟时间轴。本批改动只落在展示层样式，不改变任何组件契约与数据流：
+
+- **辅助文字 11px 下限**：`text-[9px]` / `text-[10px]` 的注脚、徽章、副标题、时间轴图例、名单计数与空态说明统一提到 `text-[11px]`。
+- **透明度叠加改语义令牌**：`text-muted-foreground/40` ~ `/70`、`/80` 改为 `text-tertiary-foreground`（比 `muted-foreground` 弱一档但仍是实色，避免透明度把对比度压到不可读）——胶囊的副标题、延迟详情层标题、时间轴无数据态、质量详情空态图标、名单里的「未保存 / 锁定」标记均按此收敛。
+- **彩色文字浅色档加深一阶**：直接用作文字色的 `text-red-500` / `emerald-500` / `amber-600` / `sky-500` / `blue-500` / `violet-500` / `rose-500` 改为 `text-*-700 dark:text-*-400`（浅色档对比度达标、深色档保持原 400 阶亮度）；`bg-*-500` 的底色、圆点与状态点颜色不变。
+
+### 4. `BackgroundStatus` — 后台巡检状态契约
 
 `BackgroundStatus`（`android/frontend/src/monitor/types.ts`）是后端 `status_value` 展平后的只读快照类型，由 `useAuthStore.bgStatus` 承载，状态栏、顶栏与监控面板均按字段粒度订阅。除既有的 `isRunning` / `checkCount` / `serverAvailable` / `online` / `onlineOperator` / `currentSsid` / `onCampusNetwork` / `campusWifi` / `campusWired` 等字段外，本类型新增两个可选的**存活判定**字段：
 

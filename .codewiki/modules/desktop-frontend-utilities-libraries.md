@@ -117,6 +117,7 @@ source_files:
   - tauri-app/frontend/src/hooks/useConfigStore.snapshot.test.ts
   - tauri-app/frontend/src/lib/shared-primitives.test.ts
   - tauri-app/frontend/src/settings/defaults.contract.test.ts
+  - tauri-app/frontend/src/hooks/useThemeStore.test.ts
 tags: []
 generated_by: fsoft-native
 fsoft_page: desktop_frontend_utilities_libraries.md
@@ -125,15 +126,17 @@ fsoft_page: desktop_frontend_utilities_libraries.md
 
 ## 简介
 
-本模块是桌面端 Tauri WebView 前端（`tauri-app/frontend`）的**共享底层工具库**，位于 `src/lib/` 目录，为上层各业务模块提供五类无业务耦合的基础能力：
+本模块是桌面端 Tauri WebView 前端（`tauri-app/frontend`）的**共享底层工具库**，主体位于 `src/lib/` 目录，为上层各业务模块提供七类无业务耦合的基础能力：
 
 1. **UI 动效体系**：弹簧物理仿真、缓动配置、framer-motion 动画变体工厂
 2. **视觉渲染特效**：悬浮导航栏（dock）的「镜头放大 + 玻璃折射」系统
 3. **网络质量工具**：延迟分级、配色映射、质量增量数据合并
 4. **通用辅助函数**：类名合并、错误提取、安全存储
 5. **渲染链健康监测**：检测 GPU/合成器渲染循环是否停滞
+6. **样式基座**：`tailwind.config.js` 的语义色令牌（含 `tertiary-foreground`）与系统字体优先的字族栈
+7. **主题模式解析与持久化**：`useThemeStore` 中 `light` / `dark` / `system` 三档的存储键协作、系统外观解析与首帧同步
 
-该模块是整个前端工程中**被依赖最广、但零业务状态**的一层：它不依赖任何 zustand store、不感知 Tauri 后端命令，只被 [hooks](desktop-frontend-hooks.md)、[monitor](desktop-frontend-monitoring.md)、[shared_ui_components](desktop-frontend-shared-ui-components.md) 等上层模块消费。
+`src/lib/` 部分是该模块的零状态核心：不依赖任何 zustand store、不感知 Tauri 后端命令，只被 [hooks](desktop-frontend-hooks.md)、[monitor](desktop-frontend-monitoring.md)、[shared_ui_components](desktop-frontend-shared-ui-components.md) 等上层模块消费。样式基座（`tailwind.config.js`）与主题模式基座（`useThemeStore` 的 `ThemeMode` 解析/持久化、`main.tsx::initTheme` 的首帧落定）虽不属于 `src/lib/`，但同为无业务语义、被全体上层模块消费的底层设施，故一并收录在本页。
 
 ---
 
@@ -155,10 +158,18 @@ flowchart TB
         VENDOR["vendor/hyalite.js<br/>第三方折射引擎 (UMD)"]
     end
 
+    subgraph BASE["样式与主题基座（同属本模块）"]
+        direction TB
+        TW["tailwind.config.js<br/>tertiary 语义令牌 / 系统字体栈"]
+        TMODE["useThemeStore<br/>ThemeMode 解析与持久化"]
+        ENTRY_T["main.tsx::initTheme<br/>首帧明暗落定"]
+    end
+
     EASE --> ANIM
     SPRING --> LENS
     LENS --> GLASS
     VENDOR --> GLASS
+    TMODE --> ENTRY_T
 
     HOOKS["desktop_frontend_hooks<br/>useHeartbeat / useBreatheAnimation 等"]
     MON["desktop_frontend_monitoring<br/>useMonitor / StatusBar"]
@@ -410,6 +421,60 @@ flowchart TB
 
 ---
 
+### 六、样式基座（tailwind.config.js）
+
+`tauri-app/frontend/tailwind.config.js` 定义全局语义色令牌与字族栈，是本模块里唯一非 `src/lib/` 的成员，但同样是「零业务状态、被所有上层模块消费」的底层基座。
+
+**`tertiary-foreground` 语义层**（`colors.tertiary.foreground = hsl(var(--tertiary-foreground))`）：HIG 的 tertiary label 语义——比 `secondary`（`muted-foreground`）弱一档，但仍是实色、对比度仍达 4.5:1。源码注释明确了动机：文字层级改由语义令牌表达，**不再靠 `text-*/50` 的透明度叠加制造**，因为透明度会把文字一路压到 2.4:1。存量组件里大量 `text-muted-foreground/50`、`/60`、`/70` 之类的写法已按此统一改为 `text-tertiary-foreground`（见 [desktop_frontend_network_management](desktop-frontend-network-management.md)、[desktop_frontend_monitoring](desktop-frontend-monitoring.md)、[desktop_frontend_auth](desktop-frontend-auth.md) 等消费方）。
+
+**系统字体优先的字族栈**（`fontFamily.sans`）：顺序为 `system-ui` → `-apple-system` → `BlinkMacSystemFont` → `"Segoe UI Variable Text"` → `"Segoe UI"` → `Roboto` → `"Helvetica Neue"` → `"PingFang SC"` → `"Microsoft YaHei"` → `"Noto Sans SC"` → `sans-serif`。源码注释记录了两点：一是 `typography.md` 要求优先使用平台系统字体、自定义字体只用于品牌表达；二是原栈把 `Inter` 放在首位，但项目并未加载 Inter 字体文件，实际一直靠回退渲染。显式回退链让 Windows 用 Segoe UI Variable、macOS 用 SF、中文落到雅黑/思源，各平台都拿到系统为该语种调校过的字形与字重。`fontFamily.mono` 不变（`JetBrains Mono` / `Fira Code` / `Consolas`）。
+
+---
+
+### 七、主题模式解析与持久化（useThemeStore / main.tsx::initTheme）
+
+外观从「浅色/深色」二值升级为三档 `ThemeMode = 'light' | 'dark' | 'system'`（`system` = 跟随操作系统），权威状态与派生状态分离：
+
+| 成员 | 角色 |
+|------|------|
+| `themeMode: ThemeMode` | **权威状态**：用户选的是浅色、深色还是跟随系统 |
+| `isLightMode: boolean` | **派生状态**：当前实际是否浅色；存量组件只关心这个布尔值 |
+| `setThemeMode(mode)` | 取代旧有的 `setIsLightMode(v)`，写 store 后由 store 统一持久化与落 DOM |
+| `readStoredMode()` | 读 `campus-theme-mode`，只接受 `light` / `dark` / `system`，其余返回 `null` |
+| `inferModeFromLightStorage()` | 旧版 `campus-light-mode` 键的迁移读法：`'system'` → `system`、`'1'` → `light`、`'0'` → `dark`、其它 → `null` |
+| `resolveLight(mode)` | `light` → `true`、`dark` → `false`、`system` → `systemPrefersLight()`（读 `matchMedia` 的 `matches`，查询对象缺失时返回 `false`） |
+| `persistMode(mode, isLightMode)` | 同时写两个键：`campus-theme-mode` 存三档原值；`campus-light-mode` 在 `system` 档写 `'system'`，否则写 `'1'` / `'0'` |
+
+```mermaid
+flowchart TB
+    STORE["useThemeStore 初始状态"]
+    R1["readStoredMode()<br/>campus-theme-mode"]
+    R2["inferModeFromLightStorage()<br/>旧版 campus-light-mode"]
+    R3["Config.themeMode<br/>（存储缺失时回落）"]
+    RESOLVE["resolveLight(mode)<br/>system → systemPrefersLight()"]
+    DERIVED["isLightMode（派生）"]
+    PERSIST["persistMode()<br/>写 campus-theme-mode + campus-light-mode"]
+    INIT["main.tsx::initTheme()<br/>直接读 store 的 isLightMode"]
+
+    STORE --> R1
+    R1 -- "命中" --> RESOLVE
+    R1 -- "未命中" --> R2
+    R2 -- "命中" --> RESOLVE
+    R2 -- "未命中" --> R3
+    R3 --> RESOLVE
+    RESOLVE --> DERIVED
+    DERIVED --> PERSIST
+    DERIVED --> INIT
+```
+
+**首帧与运行时必须同源**：`main.tsx::initTheme()` 不再自写判据（原先只看 `campus-light-mode === '1'`），改为直接读 `useThemeStore.getState().isLightMode`。store 的初始状态已按 `campus-theme-mode` → 旧版 `campus-light-mode` → 配置的优先级算出结果，并解析了 `system` 的真实值；入口若另写一套判据，`system` 档上的首帧与运行时就会拆开（首帧按深色渲染、运行时却按系统浅色切换，闪一下）。
+
+**系统外观变化订阅**：`system` 档下 `matchMedia('(prefers-color-scheme: light)')` 的 `change` 事件会推动派生 `isLightMode` 更新，`useThemeStore.test.ts` 里的 `emitSystemChange(light)` 辅助函数正是用来在测试中模拟这一事件（改写模块级 `systemLight` 并逐个回调 `changeListeners`）。
+
+**与设置层的分工**：`useSettings.handleSetThemeMode(mode)` 是唯一的写入口——写 store（即时生效）+ 写 `Config.themeMode`（持久化，走 500ms debounce 落盘），存储键的协作交给 `persistMode`。标题栏的一键明暗反转 `handleToggleLightMode()` 基于 `isLightMode` 取反后调 `handleSetThemeMode(next ? 'light' : 'dark')`，因此**会显式退出「跟随系统」**。详见 [desktop_frontend_settings](desktop-frontend-settings.md)。
+
+---
+
 ## 依赖与被依赖关系
 
 ### 内部依赖（本模块文件之间）
@@ -420,6 +485,8 @@ flowchart TB
 | `dock-lens.ts` | `dock-spring.ts` | `Motion` / `rubberBand` / `saturate` / `springOf*` |
 | `glass-dock.tsx` | `vendor/hyalite.js` + `hyalite.d.ts` | 折射引擎 |
 | `latency.ts` | `@/monitor`（类型）+ `@/network/constants`（`QUALITY_CONFIG`） | 跨模块类型引用 |
+| `useThemeStore` | `utils.ts::safeStorage` | 主题模式与玻璃档位的本地持久化 |
+| `main.tsx::initTheme` | `useThemeStore`（`isLightMode`） | 首帧明暗直接取 store 的初始状态，不再自写判据 |
 
 ### 外部依赖（npm）
 
@@ -427,16 +494,19 @@ flowchart TB
 - `framer-motion` ^12.38.0 — `animations.ts` 的 Variants 类型
 - `clsx` ^2.1.1 + `tailwind-merge` ^2.5.0 — `utils.ts` 的 `cn()`
 - `gsap` ^3.15.0 — 在 `glass-dock.tsx` 注释中作为「祖先层建 backdrop root」的来源被处理（非直接调用）
+- `zustand` — `useThemeStore` 的 store 实现
 
 ### 被哪些模块消费
 
 | 上层模块 | 消费内容 |
 |----------|----------|
-| [desktop_frontend_hooks](desktop-frontend-hooks.md) | `animations.ts` / `easing-config.ts`（动画 hooks）、`renderLiveness.ts`（useHeartbeat）、`color.ts` |
-| [desktop_frontend_monitoring](desktop-frontend-monitoring.md) | `latency.ts`（StatusBar / useMonitor 展示延迟胶囊） |
-| [desktop_frontend_shared_ui_components](desktop-frontend-shared-ui-components.md) | `utils.ts::cn`（所有 UI 组件类名合并）、`dock-lens.ts` / `glass-dock.tsx`（悬浮导航栏） |
+| [desktop_frontend_hooks](desktop-frontend-hooks.md) | `animations.ts` / `easing-config.ts`（动画 hooks）、`renderLiveness.ts`（useHeartbeat）、`color.ts`；`useThemeStore` 的 `ThemeMode` / `setThemeMode` 契约 |
+| [desktop_frontend_monitoring](desktop-frontend-monitoring.md) | `latency.ts`（StatusBar / useMonitor 展示延迟胶囊）、`tertiary-foreground` 令牌 |
+| [desktop_frontend_shared_ui_components](desktop-frontend-shared-ui-components.md) | `utils.ts::cn`（所有 UI 组件类名合并）、`dock-lens.ts` / `glass-dock.tsx`（悬浮导航栏）、`tailwind.config.js` 的语义色令牌 |
 | [desktop_frontend_shared_components_types](desktop-frontend-shared-components-types.md) | `utils.ts::cn`（AnimatedNumber 等） |
-| [desktop_frontend_network_management](desktop-frontend-network-management.md) | 反向提供 `QUALITY_CONFIG` 给 `latency.ts` |
+| [desktop_frontend_network_management](desktop-frontend-network-management.md) | 反向提供 `QUALITY_CONFIG` 给 `latency.ts`；消费 `tertiary-foreground` 与暗色档配色令牌 |
+| [desktop_frontend_settings](desktop-frontend-settings.md) | `ThemeMode` 类型与 `setThemeMode`（`handleSetThemeMode` 的唯一写入口）、`persistMode` 的存储键协作 |
+| [desktop_frontend_entrypoint_mocks](desktop-frontend-entrypoint-mocks.md) | `main.tsx::initTheme` 改为读 `useThemeStore` 的 `isLightMode` |
 
 ---
 
@@ -473,7 +543,7 @@ resolve: { alias: { '@': path.resolve(__dirname, './src') } }
 - `globals: true`
 - `setupFiles: ['./src/test-setup.ts']`
 
-本模块唯一测试文件 `latency.test.ts` 通过 `npm test`（`vitest run`）执行。
+本模块的测试文件有 `latency.test.ts`（`makeNq` 工厂覆盖分级边界）与 `useThemeStore.test.ts`（覆盖 `system` 档与旧键迁移，含 `emitSystemChange` 辅助函数模拟系统外观变化），均通过 `npm test`（`vitest run`）执行。
 
 ---
 
@@ -483,5 +553,6 @@ Android 端存在结构高度对应的 [android_frontend_utilities_libraries](an
 
 - 桌面端多 `easing-config.ts`（按刷新率分档）、`renderLiveness.ts`（rAF 存活探测）、`latency.ts::mergeNetworkQuality`（增量合并）
 - Android 端 `dock-spring.ts` 不含 `Motion.jump`/`loop` 等部分成员，`latency.ts` 不含 `mergeNetworkQuality`
+- 两端 `hooks/useThemeStore.ts` 同步引入 `ThemeMode = 'light' | 'dark' | 'system'` 三档外观，`system` 档由各自的 `matchMedia` 查询解析
 
 维护时两端同步演进，但桌面端承担更复杂的功耗与渲染健康职责。

@@ -174,7 +174,8 @@ flowchart TD
 
 | 处理器 | 写 store | 写 localStorage | 调后端 | 失败处理 |
 | --- | --- | --- | --- | --- |
-| `handleToggleLightMode` | `useThemeStore.setIsLightMode` + `useConfigStore.updateConfig({ themeMode })` | `campus-light-mode` = `'1'`/`'0'` | 无（走 500ms debounce 落盘） | — |
+| `handleSetThemeMode(mode)` | `useThemeStore.setThemeMode`（`ThemeMode` = `light` / `dark` / `system`）+ `useConfigStore.updateConfig({ themeMode })` | 由 `useThemeStore.persistMode` 统一写 `campus-theme-mode` 与 `campus-light-mode` | 无（走 500ms debounce 落盘） | — |
+| `handleToggleLightMode` | 基于 `isLightMode` 取反后转调 `handleSetThemeMode(next ? 'light' : 'dark')`，因此会显式退出「跟随系统」 | 同上（经 `handleSetThemeMode`） | 无（走 500ms debounce 落盘） | — |
 | `handleToggleNotification` | `updateConfig({ enableNotification })` | — | `setNotificationEnabled` | DEV console（后端已同步落盘，不再重复提示） |
 | `handleSetAutoLaunch(enabled)` | `updateConfig({ autoLaunch })` | — | `setAutoLaunch` | `addToast('settings.autoLaunchFailed', 'error')` |
 | `handleSetTheme(name)` | `useThemeStore.setThemeName` | `campus-theme` | 无 | — |
@@ -192,18 +193,19 @@ sequenceDiagram
 
   U->>TB: 点击「浅色/深色」切换
   TB->>H: handleToggleLightMode()
-  H->>TH: getState().setIsLightMode(next)
+  H->>H: next = !isLightMode，转为 light/dark
+  H->>TH: getState().setThemeMode(mode)
   TH-->>DOM: subscribe: toggle .dark / data-light
-  H->>CF: getState().updateConfig({ themeMode })
+  TH->>LS: persistMode 写 campus-theme-mode + campus-light-mode
+  H->>CF: getState().updateConfig({ themeMode: mode })
   CF-->>CF: dirtyFields.add('themeMode')，500ms debounce
-  H->>LS: set('campus-light-mode', '1' 或 '0')
   Note over CF,API: 500ms 后合并的 partial 落盘
   CF->>API: saveConfig(fullConfig)
   API-->>CF: 成功：清脏标记；失败：addLog + passwordSaved 联动 + 上抛
 ```
 
-**为什么主题名/浅色模式/玻璃档位写 `localStorage` 而 `themeMode` 又写 `Config`？**
-`localStorage` 用于**首帧防闪烁**：`main.tsx::initTheme()` 在 React 挂载前就读取 `campus-light-mode` / `campus-theme` / `campus-glass-level` 直接给 `<html>` 打类名与属性（见 [desktop_frontend_entrypoint_mocks](desktop-frontend-entrypoint-mocks.md)）。`Config.themeMode` 则是**可迁移的语义值**（`light` / `dark` / `system`），供配置导出/导入与 `useThemeStore.initTheme` 在存储缺失时回落 —— `system` 会去查询 `matchMedia('(prefers-color-scheme: light)')`。
+**为什么主题名/外观模式/玻璃档位写 `localStorage` 而 `themeMode` 又写 `Config`？**
+`localStorage` 用于**首帧防闪烁**：`main.tsx::initTheme()` 在 React 挂载前就把明暗落到 `<html>`（`campus-theme` / `campus-glass-level` 也在此阶段落定，见 [desktop_frontend_entrypoint_mocks](desktop-frontend-entrypoint-mocks.md)），而明暗判据已改为直接读 `useThemeStore.getState().isLightMode`——即 store 自己按 `campus-theme-mode` → 旧版 `campus-light-mode` → 配置的优先级算出结果并解析 `system` 的真实值，入口不再另写一套判据。`Config.themeMode` 则是**可迁移的语义值**（`light` / `dark` / `system`），供配置导出/导入与 `useThemeStore.initTheme` 在存储缺失时回落 —— `system` 会去查询 `matchMedia('(prefers-color-scheme: light)')`。
 
 **`handleSetAutoLaunch` 的乐观更新权衡**：先改 UI 再调注册表，因此注释要求「API 失败时 UI 已显示开启但注册表未生效，须提示用户」；后端 `set_auto_launch` 本身遵循「先注册表成功再改配置」的顺序，注册表失败会直接返回 `Err` 让前端 `invoke` reject（审计 A14），从而保证这里的 `catch` 分支能被触发。
 
@@ -280,7 +282,7 @@ flowchart LR
 1. **配色**：`THEME_OPTIONS` 两列按钮，选中态描边 + `Check`。
 2. **自定义主色**：仅当 `themeName === 'custom'` 展开；原生 `type="color"` 取色器（外观由外层 label 承载，控件透明覆盖）+ 8 个预设色块。每次改动**同时**写 `useThemeStore.setCustomThemeColor`（即时预览）与 `onSetCustomColor` → `updateConfig({ customThemeColor })`（持久化）。历史脏值（空串）用正则 `/^#[0-9a-f]{6}$/i` 兜回 `#6366f1`。
 3. **玻璃质感**：三档 `role="radiogroup"`，描述行预留 `min-h-[2rem]`，防止档位文案长短不一把对话框顶高造成「窗口跳一下」。
-4. **深浅色**：`Switch` 走 `onToggleLightMode`（即 §4 的 `handleToggleLightMode`）。
+4. **外观**：三档 `role="radiogroup"`（`APPEARANCE_OPTIONS`：`light` / `dark` / `system`，图标 `Sun` / `Moon` / `Monitor` 在上、文案在下，与玻璃档位共用同一套分段控件语言），点击回调 `onSetThemeMode(mode)`（即 §4 的 `handleSetThemeMode`）。`system` = 跟随操作系统，是 HIG 的标准预期——系统在两种外观间切换时应用必须跟着变；显式浅/深色是用户明确选择，优先于系统。原先这里是一个 `Switch` 走 `onToggleLightMode` 的二值开关，该 prop 已从 `ThemeDialogProps` 移除。
 
 自定义色落地时，`useThemeStore` 的订阅者用 `hexToHsl`（`lib/color.ts`）换算并通过 `style.setProperty` **覆盖**同名 CSS 变量 `--primary/--ring/--accent/--accent-foreground`；注释记录了历史缺陷：曾用 `cssText +=` 累积声明导致 inline style 无界增长。
 

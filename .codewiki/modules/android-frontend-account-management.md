@@ -171,6 +171,16 @@ sequenceDiagram
 
 两种源经 `recentToSessionRows` / `billToSessionRows` 归一为统一的 `SessionRow`，缺的字段留白不硬造。
 
+### 卡片与弹窗的视觉令牌约定
+
+账号页宿主 `AccountPanel.tsx`（单列纵排：账号管理卡在上、自动化设置卡在下，并以卡尾快捷操作区挂载登录信息弹窗、绑定运营商弹窗与改密弹窗）、绑定运营商弹窗（`BindOperatorDialog.tsx`）与 VPN 管理弹窗（`VpnManageDialog.tsx`）统一遵循三条排版/配色约定：
+
+| 维度 | 约定 | 体现 |
+|------|------|------|
+| 小字号 | 标签、chip 与次级说明用 `text-[11px]`（不再用 `text-[10px]`），保证移动端最小可读字号 | 账号卡的「学号」标签、「使用中」徽章、运营商 chip、密码状态 chip、不完整提示 |
+| 弱化文字 | 次级说明一律用语义令牌 `text-tertiary-foreground`（定义于 `android/frontend/tailwind.config.js` 的 `tertiary.foreground`），**不再用 `text-muted-foreground/60` 之类透明度叠加**压暗文字 | 账号卡「登录信息不完整」、空列表提示、绑定状态「未绑定」、VPN 自动出站说明 |
+| 成功强调 | 成功态图标与文字用 `text-emerald-700 dark:text-emerald-400`（亮色加深保证对比度，暗色保持浅绿） | 改名确认勾选、绑定状态已绑定对勾、账号卡「密码已保存」chip |
+
 ## 与其他模块的关系
 
 - **后端命令面**：所有 IPC 经 android_backend_tauri 的 `self_service_cmds.rs` / `account_cmds.rs` / `vpn_cmds.rs` 落地；HTTP 协议封装在 `campus_login_lib::self_service` 库中（跨平台共享，与桌面 [desktop_backend_commands](desktop-backend-commands.md) 同构）。
