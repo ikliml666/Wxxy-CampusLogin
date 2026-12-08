@@ -45,9 +45,10 @@ pub struct WindowGeometry {
 
 /// 默认窗口布局代次：改 tauri.conf.json 的默认窗口尺寸/落位方式时 +1。
 /// 0 = 落盘文件没有 layout 字段的旧格式（1360×768 时代写的，必然作废）；
-/// 2 = 1360×720 居中（2026-12-06 窗口收敛）。改默认窗口尺寸时：改 conf、+1 本常量、
-/// 同步 tests::默认主窗口_收敛为1360x720且居中 的断言，三件事一起做。
-pub const GEOMETRY_LAYOUT_GENERATION: u32 = 2;
+/// 3 = 1368×889 居中（2026-12-08 按用户实测窗口 2052×1333 物理 / 150% 缩放定稿）。
+/// 改默认窗口尺寸时：改 conf、+1 本常量、同步 tests::默认主窗口_收敛为1368x889且居中 的断言，
+/// 三件事一起做。
+pub const GEOMETRY_LAYOUT_GENERATION: u32 = 3;
 
 pub fn is_lightweight_active() -> bool {
     LIGHTWEIGHT_ACTIVE.load(Ordering::Acquire)
@@ -346,8 +347,8 @@ mod tests {
     #[test]
     fn 几何离屏校验_与任一显示器相交即有效() {
         let monitors = vec![(0i32, 0i32, 1920u32, 1080u32), (1920, 0, 1920, 1080)];
-        let on = WindowGeometry { x: 100.0, y: 100.0, width: 1360.0, height: 720.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
-        let off = WindowGeometry { x: 5000.0, y: 100.0, width: 1360.0, height: 720.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let on = WindowGeometry { x: 100.0, y: 100.0, width: 1368.0, height: 889.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let off = WindowGeometry { x: 5000.0, y: 100.0, width: 1368.0, height: 889.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(geometry_is_on_screen(&on, &monitors));
         assert!(!geometry_is_on_screen(&off, &monitors));
     }
@@ -402,9 +403,9 @@ mod tests {
     #[test]
     fn 几何离屏校验_副屏负坐标() {
         let monitors = vec![(-1920i32, 0i32, 1920u32, 1080u32), (0, 0, 1920, 1080)];
-        let on_left = WindowGeometry { x: -1800.0, y: 50.0, width: 1360.0, height: 720.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let on_left = WindowGeometry { x: -1800.0, y: 50.0, width: 1368.0, height: 889.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(geometry_is_on_screen(&on_left, &monitors));
-        let far_left = WindowGeometry { x: -4000.0, y: 50.0, width: 1360.0, height: 720.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
+        let far_left = WindowGeometry { x: -4000.0, y: 50.0, width: 1368.0, height: 889.0, maximized: false, layout: GEOMETRY_LAYOUT_GENERATION };
         assert!(!geometry_is_on_screen(&far_left, &monitors));
     }
 
@@ -432,7 +433,7 @@ mod tests {
 
     #[test]
     fn 旧布局代次几何不参与恢复() {
-        // 默认窗口改小（1360×768 → 1360×720）后，上一版落盘的几何必须作废：
+        // 默认窗口尺寸再改（1360×720 → 1368×889）后，上一版落盘的几何必须作废：
         // 否则老用户的窗口永远停在旧尺寸与旧位置上，新默认一次都不生效。
         let old = WindowGeometry { x: 186.0, y: 146.0, width: 2040.0, height: 1367.0, maximized: false, layout: 0 };
         assert!(!is_current_layout(&old), "旧代次几何必须被丢弃");
@@ -445,18 +446,18 @@ mod tests {
     }
 
     #[test]
-    fn 默认主窗口_收敛为1360x720且居中() {
+    fn 默认主窗口_收敛为1368x889且居中() {
         // 默认窗口尺寸与落位是产品口径（窗口比屏幕矮一档、启动即居中），
         // 由 tauri.conf.json 唯一决定；改动它必须同步 GEOMETRY_LAYOUT_GENERATION，
         // 否则老用户的旧几何会继续生效、新默认永远看不到。
         let raw = include_str!("../../tauri.conf.json");
         let conf: serde_json::Value = serde_json::from_str(raw).expect("tauri.conf.json 必须可解析");
         let main = &conf["app"]["windows"][0];
-        assert_eq!(main["width"].as_u64(), Some(1360));
-        assert_eq!(main["height"].as_u64(), Some(720));
+        assert_eq!(main["width"].as_u64(), Some(1368));
+        assert_eq!(main["height"].as_u64(), Some(889));
         assert_eq!(main["center"].as_bool(), Some(true));
         assert_eq!(
-            GEOMETRY_LAYOUT_GENERATION, 2,
+            GEOMETRY_LAYOUT_GENERATION, 3,
             "改了默认窗口尺寸就必须同时 +1 GEOMETRY_LAYOUT_GENERATION 并更新本断言，否则旧几何不会作废"
         );
     }

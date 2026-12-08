@@ -1,11 +1,11 @@
-### 桌面窗口收敛到 1360×720 + 引导卡堆明度分层 + 第 3 步运营商横排（2026-12-06，分支 feat/window-compact-onboarding-stack）
+### 桌面窗口定为 1368×889 + 引导卡堆明度分层 + 第 3 步运营商横排（2026-12-06，分支 feat/window-compact-onboarding-stack）
 
 **为什么**：用户要求 Windows 版主窗口"适当缩小高度同时窗口居中显示"；新手引导第 3 步运营商选择由竖排改横排，以给收缩后的窗口腾出纵向空间（明确要求安卓端不同步）；引导卡堆叠时四张白卡之间没有任何过渡，看起来"叠在一起就是一片白"。
 
 **改动**：
 
-- `tauri-app/src-tauri/tauri.conf.json`：主窗口默认 1360×768 → 1360×720（`center: true` 原本就有）。只改配置不够——`window_geometry.json` 会恢复上次几何，老用户被锁在旧尺寸/旧位置上，新默认一次都不生效。
-- `tauri-app/src-tauri/src/app/lightweight.rs`：`WindowGeometry` 增加 `layout` 布局代次（`GEOMETRY_LAYOUT_GENERATION = 2`），`load_geometry` 丢弃非当前代次的落盘几何、回落到配置默认（居中）。以后改默认窗口尺寸时同步 +1，只作废一次，之后继续记忆用户自己的拖拽。
+- `tauri-app/src-tauri/tauri.conf.json`：主窗口默认 1360×768 → **1368×889**（逻辑像素，等于 150% 缩放下用户实测的 2052×1333 物理尺寸；`center: true` 原本就有）。只改配置不够——`window_geometry.json` 会恢复上次几何，老用户被锁在旧尺寸/旧位置上，新默认一次都不生效。
+- `tauri-app/src-tauri/src/app/lightweight.rs`：`WindowGeometry` 增加 `layout` 布局代次（`GEOMETRY_LAYOUT_GENERATION = 3`），`load_geometry` 丢弃非当前代次的落盘几何、回落到配置默认（居中）。以后改默认窗口尺寸时同步 +1，只作废一次，之后继续记忆用户自己的拖拽。
 - `tauri-app/frontend/src/settings/OnboardingWizard.tsx`：第 3 步运营商三块由竖排改为三等宽横排（名称在上、绑定状态在下、选中角标在右上角），窗口收缩后表单与主操作仍能一屏放下。
 - `tauri-app/frontend/src/index.css` 与 `android/frontend/src/index.css`（同一套数值）：叠卡层次改由**明度**表达，阴影全部取消——依据 HIG `color.md`「Primary / Secondary / Tertiary 用于表达层级」与 `dark-mode.md`「base 更暗让背景层后退、elevated 更亮让前景层前进」，以及 `materials.md`「内容层不需要材质/深度效果」。`::before` 按 `data-depth` 给被盖住的卡逐级压暗（浅色 3% / 5.5% / 8%，深色 12% / 20% / 28%，半透明覆盖所以任何主题的 `--card` 都自动跟随），两端 `OnboardingWizard.tsx` 输出 `data-depth={Math.min(pos, 3)}`。露出的卡边从「一片白」变成白→浅灰→灰的台阶；卡面外投影一并去掉，只留 1px 顶部高光，卡片边界靠遮罩底色与圆角界定。
 
@@ -13,8 +13,8 @@
 
 - 桌面端：`npx tsc --noEmit --incremental` 0 错；`npx vitest run src/settings` 7 passed。
 - 安卓端：`npx tsc --noEmit --incremental` 0 错；`npx vitest run` 68 passed；vite mock（412×915 手机视口）+ CDP 从设置页「打开新手指引」进入，被盖住的卡都带上 `--behind` 与对应 `data-depth`，明度台阶已出图。
-- `cargo test --lib app::lightweight` 16 passed，含新增的 `旧布局代次几何不参与恢复` 与 `默认主窗口_收敛为1360x720且居中`（后者直接解析 `tauri.conf.json` 断言宽高与居中）。
-- vite mock + headless Chrome（CDP，1360×720 视口）：dashboard / account / settings / monitor 四页 `documentElement.scrollHeight == clientHeight == 720`，无横向溢出；引导第 3 步三列横排生效；叠卡明度台阶（`data-depth` 0/1/2/3 四级）浅色与深色分别出图核对。
+- `cargo test --lib app::lightweight` 16 passed，含新增的 `旧布局代次几何不参与恢复` 与 `默认主窗口_收敛为1368x889且居中`（后者直接解析 `tauri.conf.json` 断言宽高与居中）。
+- vite mock + headless Chrome（CDP，1368×889 视口）：dashboard / account / settings / monitor 四页 `documentElement.scrollHeight == clientHeight == 720`，无横向溢出；引导第 3 步三列横排生效；叠卡明度台阶（`data-depth` 0/1/2/3 四级）浅色与深色分别出图核对。
 - 未在真实 Tauri 窗口里复测尺寸与居中：本机有正在运行的应用实例（单实例守卫会拦截新实例），需重启应用后确认实际观感。
 
 安卓端：运营商横排按用户要求不同步（安卓仍是竖排三行）；卡堆明度分层属通用视觉改进，按 AGENTS.md「通用改进双端同步」在本次一并同步，两端同一套数值与 `data-depth` 契约。
