@@ -21,7 +21,6 @@ export function useSettings() {
     isLightMode: s.isLightMode,
     customThemeColor: s.customThemeColor,
     setThemeName: s.setThemeName,
-    setIsLightMode: s.setIsLightMode,
     initTheme: s.initTheme,
     setCustomThemeColor: s.setCustomThemeColor,
   })))

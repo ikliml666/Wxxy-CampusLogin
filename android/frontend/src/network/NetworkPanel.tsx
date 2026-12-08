@@ -237,8 +237,8 @@ const SavedNetworkPicker = memo(function SavedNetworkPicker({
               className={cn(
                 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]',
                 tone === 'cut'
-                  ? 'bg-red-500/10 text-red-700 dark:text-red-400 dark:text-red-400'
-                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:text-emerald-400',
+                  ? 'bg-red-500/10 text-red-700 dark:text-red-400'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
                 isCurrent && 'ring-1 ring-current'
               )}
             >
@@ -325,13 +325,13 @@ const SavedNetworkPicker = memo(function SavedNetworkPicker({
                     </span>
                     <span className="flex-1 truncate font-medium">{row.ssid}</span>
                     {inConflict && !checked ? (
-                      <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-400 dark:text-amber-400">
+                      <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-400">
                         {t('network.wifiCurfewInOtherList')}
                       </span>
                     ) : !row.inSystem ? (
                       <span className="shrink-0 text-[11px] text-tertiary-foreground">{t('network.wifiCurfewNotSaved')}</span>
                     ) : openNet ? (
-                      <span className="shrink-0 text-[11px] text-emerald-700 dark:text-emerald-400 dark:text-emerald-400">{t('network.wifiCurfewOpen')}</span>
+                      <span className="shrink-0 text-[11px] text-emerald-700 dark:text-emerald-400">{t('network.wifiCurfewOpen')}</span>
                     ) : (
                       <Lock className="h-3.5 w-3.5 shrink-0 text-tertiary-foreground" />
                     )}

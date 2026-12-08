@@ -322,7 +322,7 @@ export function AboutDialog({ open: isOpen, onClose, openExternal, onUpdateAvail
             <div className="mt-auto pt-4 space-y-3">
               <Button
                 variant="outline"
-                className="w-full justify-center gap-2 h-[34px] text-xs rounded-lg border-rose-200 bg-rose-50/60 text-rose-700 dark:text-rose-400 hover:bg-rose-100/70 hover:text-rose-700 hover:dark:text-rose-400"
+                className="w-full justify-center gap-2 h-[34px] text-xs rounded-lg border-rose-200 bg-rose-50/60 text-rose-700 dark:text-rose-400 hover:bg-rose-100/70 hover:text-rose-800 dark:hover:text-rose-300"
                 onClick={() => setShowSponsor(true)}
               >
                 <Heart className="h-3 w-3 fill-rose-500 text-rose-700 dark:text-rose-400" aria-hidden="true" />
@@ -330,7 +330,7 @@ export function AboutDialog({ open: isOpen, onClose, openExternal, onUpdateAvail
               </Button>
               <button
                 onClick={openGithub}
-                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-violet-700 hover:dark:text-violet-400 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded"
+                className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-violet-800 dark:hover:text-violet-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 rounded"
               >
                 <ExternalLink className="h-3 w-3" />
                 {t('about.githubRepo')}
@@ -388,7 +388,7 @@ export function AboutDialog({ open: isOpen, onClose, openExternal, onUpdateAvail
                     // 上次（自动/手动）检查失败但本次检查成功：带出失败原因，不再笼统显示"已是最新"
                     <>
                       <div className="w-16 h-16 rounded-full bg-rose-50 flex items-center justify-center">
-                        <XCircle className="h-8 w-8 text-rose-400" />
+                        <XCircle className="h-8 w-8 text-rose-500 dark:text-rose-400" />
                       </div>
                       <p className="text-sm font-medium text-rose-700 dark:text-rose-400">{t('about.lastCheckFailed')}</p>
                       <p className="text-xs text-muted-foreground text-center max-w-xs break-words">{updateInfo.lastCheckError}</p>
@@ -420,7 +420,7 @@ export function AboutDialog({ open: isOpen, onClose, openExternal, onUpdateAvail
                 ) : checkError ? (
                   <>
                     <div className="w-16 h-16 rounded-full bg-rose-50 flex items-center justify-center">
-                      <XCircle className="h-8 w-8 text-rose-400" />
+                      <XCircle className="h-8 w-8 text-rose-500 dark:text-rose-400" />
                     </div>
                     <p className="text-sm text-rose-700 dark:text-rose-400 text-center max-w-xs">{checkError}</p>
                     <Button variant="outline" size="sm" className="text-xs" onClick={handleCheckUpdate} disabled={checking}>
@@ -525,8 +525,8 @@ export function AboutDialog({ open: isOpen, onClose, openExternal, onUpdateAvail
                           )}
                         >
                           {m.name ==='GitHub 官方' || m.name ==='GitHub'
-                            ? <Globe className="h-4 w-4 text-gray-400 shrink-0" />
-                            : <Server className="h-4 w-4 text-blue-400 shrink-0" />
+                            ? <Globe className="h-4 w-4 text-gray-500 dark:text-gray-400 shrink-0" />
+                            : <Server className="h-4 w-4 text-blue-500 dark:text-blue-400 shrink-0" />
                           }
                           <div className="min-w-0 flex-1">
                             <div className="text-xs font-medium truncate">{m.name}</div>

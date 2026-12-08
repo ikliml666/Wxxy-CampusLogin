@@ -53,6 +53,15 @@ describe('外观模式', () => {
     expect(localStorage.getItem('campus-light-mode')).toBe('system')
   })
 
+  it('只存过旧版 campus-light-mode=1 时沿用浅色，不被默认深色配置覆盖', () => {
+    localStorage.clear()
+    localStorage.setItem('campus-light-mode', '1')
+    useThemeStore.setState({ themeMode: 'dark', isLightMode: false })
+    useThemeStore.getState().initTheme({ themeMode: 'dark' })
+    expect(useThemeStore.getState().themeMode).toBe('light')
+    expect(useThemeStore.getState().isLightMode).toBe(true)
+  })
+
   it('显式浅色落成 data-light 且摘掉 dark class', () => {
     useThemeStore.getState().setThemeMode('light')
     expect(localStorage.getItem('campus-theme-mode')).toBe('light')

@@ -163,7 +163,7 @@ export const StatusBar = memo(function StatusBar({ onOpenPortal, onOpenSelfServi
                 <TooltipTrigger asChild>
                   <button
                     onClick={onOpenSelfService}
-                    className="p-1.5 rounded-xl hover:bg-violet-500/10 text-muted-foreground hover:text-violet-700 hover:dark:text-violet-400 transition-colors btn-physical group"
+                    className="p-1.5 rounded-xl hover:bg-violet-500/10 text-muted-foreground hover:text-violet-800 dark:hover:text-violet-300 transition-colors btn-physical group"
                     aria-label={t('statusbar.selfService')}
                   >
                     <HeadsetIcon className="h-3 w-3 transition-transform duration-300 group-hover:animate-icon-hover-wiggle" />

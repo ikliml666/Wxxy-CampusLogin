@@ -235,7 +235,7 @@ function AppInner() {
             type="button"
             aria-label={t('titlebar.newVersionFound', { version: latestVersion })}
             onClick={() => useQualityStore.getState().setUpdatePromptOpen(true)}
-            className="shrink-0 flex items-center gap-1.5 text-xs px-2.5 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:text-emerald-400 font-medium rounded-full active:scale-[0.98] transition-transform"
+            className="shrink-0 flex items-center gap-1.5 text-xs px-2.5 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 font-medium rounded-full active:scale-[0.98] transition-transform"
           >
             <ArrowUpCircle className="h-3.5 w-3.5" aria-hidden="true" />
             v{latestVersion}

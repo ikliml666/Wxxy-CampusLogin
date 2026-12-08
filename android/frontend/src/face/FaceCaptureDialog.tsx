@@ -169,7 +169,7 @@ function CaptureFlow({ mode, onClose }: { mode: 'enroll' | 'verify'; onClose: (r
             <span className="text-muted-foreground">
               {t('face.enrollProgress', { done: progress, total: 8 })}
             </span>
-            {!facePresent && <span className="text-xs text-amber-700 dark:text-amber-400 dark:text-amber-400">{t('face.noFace')}</span>}
+            {!facePresent && <span className="text-xs text-amber-700 dark:text-amber-400">{t('face.noFace')}</span>}
           </>
         )}
         {mode === 'verify' && phase === 'running' && challenge && (
@@ -177,7 +177,7 @@ function CaptureFlow({ mode, onClose }: { mode: 'enroll' | 'verify'; onClose: (r
             <span className="font-medium text-primary text-base">
               {t(CHALLENGE_KEY[challenge])}
             </span>
-            {!facePresent && <span className="text-xs text-amber-700 dark:text-amber-400 dark:text-amber-400">{t('face.noFace')}</span>}
+            {!facePresent && <span className="text-xs text-amber-700 dark:text-amber-400">{t('face.noFace')}</span>}
           </>
         )}
         {phase === 'starting' && <span className="text-xs text-muted-foreground">{t('face.pleaseHold')}</span>}

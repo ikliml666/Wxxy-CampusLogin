@@ -207,7 +207,7 @@ export const TitleBar = memo(function TitleBar({
             <TooltipTrigger asChild>
               <button
                 onClick={onShowSponsor}
-                className="h-7 w-7 rounded-full inline-flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-rose-700 hover:dark:text-rose-400 transition-colors titlebar-icon-btn"
+                className="h-7 w-7 rounded-full inline-flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-rose-800 dark:hover:text-rose-300 transition-colors titlebar-icon-btn"
                 aria-label={t('titlebar.sponsor')}
               >
                 <Heart className="h-3.5 w-3.5" aria-hidden="true" />

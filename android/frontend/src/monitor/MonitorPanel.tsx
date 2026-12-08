@@ -151,7 +151,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
             {/* watcher 降级提示：后端监控循环崩溃后仅前台服务的通知还在跑，
                 不提示用户会以为检测照常（status_value.watcherFailed，重启后端复位） */}
             {bgStatus.watcherFailed === true && (
-              <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400 dark:text-amber-400">
+              <div className="flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400">
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-[1px]" />
                 <span>{t('monitor.watcherFailed')}</span>
               </div>
@@ -351,7 +351,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                       'h-7 inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 text-xs transition-colors duration-150',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                       hasGroups(config.campusCheckWindows)
-                        ? 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400 dark:text-sky-400'
+                        ? 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400'
                         : 'border-input bg-card text-muted-foreground',
                     )}
                   >

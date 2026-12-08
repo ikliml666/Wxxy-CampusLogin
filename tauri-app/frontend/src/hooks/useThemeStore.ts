@@ -48,8 +48,19 @@ function persistMode(mode: ThemeMode, isLightMode: boolean) {
   safeStorage.set(LIGHT_STORAGE_KEY, mode === 'system' ? 'system' : isLightMode ? '1' : '0')
 }
 
-const initialMode: ThemeMode =
-  readStoredMode() ?? (safeStorage.get(LIGHT_STORAGE_KEY) === '1' ? 'light' : 'dark')
+/**
+ * 旧版本只存过 'campus-light-mode'（'1'/'0'）而没有 'campus-theme-mode'：升级后必须
+ * 沿用这份偏好，不能被 cfg.themeMode 的默认值（'dark'）覆盖，否则浅色用户升级即变深色。
+ */
+function inferModeFromLightStorage(): ThemeMode | null {
+  const raw = safeStorage.get(LIGHT_STORAGE_KEY)
+  if (raw === 'system') return 'system'
+  if (raw === '1') return 'light'
+  if (raw === '0') return 'dark'
+  return null
+}
+
+const initialMode: ThemeMode = readStoredMode() ?? inferModeFromLightStorage() ?? 'dark'
 
 interface ThemeStore {
   themeName: ThemeName
@@ -60,7 +71,6 @@ interface ThemeStore {
   customThemeColor: string
   glassLevel: GlassLevel
   setThemeName: (name: ThemeName) => void
-  setIsLightMode: (v: boolean) => void
   setThemeMode: (mode: ThemeMode) => void
   setGlassLevel: (v: GlassLevel) => void
   initTheme: (cfg: Partial<Config>) => void
@@ -80,7 +90,6 @@ export const useThemeStore = create<ThemeStore>((set) => ({
   })(),
 
   setThemeName: (name) => set({ themeName: name }),
-  setIsLightMode: (v) => set({ isLightMode: v }),
   setThemeMode: (mode) => set({ themeMode: mode, isLightMode: resolveLight(mode) }),
   setGlassLevel: (v) => set({ glassLevel: v }),
 
@@ -93,9 +102,11 @@ export const useThemeStore = create<ThemeStore>((set) => ({
       cfg.themeMode === 'light' || cfg.themeMode === 'dark' || cfg.themeMode === 'system'
         ? cfg.themeMode
         : null
-    const mode: ThemeMode = readStoredMode() ?? cfgMode ?? 'dark'
+    const mode: ThemeMode = readStoredMode() ?? inferModeFromLightStorage() ?? cfgMode ?? 'dark'
     const isLight = resolveLight(mode)
     set({ themeMode: mode, isLightMode: isLight })
+    // subscribe 只在值变化时落盘；首次把配置里的模式写进存储时值可能没变，
+    // 必须显式写一次，否则下次启动的首帧脚本读不到 'system'
     persistMode(mode, isLight)
 
     if (cfg.customThemeColor) set({ customThemeColor: cfg.customThemeColor })

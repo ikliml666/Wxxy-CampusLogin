@@ -80,8 +80,8 @@ function AccessRow({
           className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg',
             ready
-              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:text-emerald-400'
-              : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 dark:text-amber-400'
+              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+              : 'bg-amber-500/10 text-amber-700 dark:text-amber-400'
           )}
         >
           {icon}

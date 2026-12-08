@@ -7,6 +7,7 @@ import App from './App'
 // 按文件直接导入，避免经 barrel 静态引入懒加载面板模块（FE-A-04）
 import { ErrorBoundary } from '@/shared/ErrorBoundary'
 import { safeStorage } from '@/lib/utils'
+import { useThemeStore } from '@/hooks/useThemeStore'
 import { VALID_THEMES, VALID_GLASS_LEVELS } from '@/settings/constants'
 import { isRenderLoopAlive } from '@/lib/renderLiveness'
 import './index.css'
@@ -28,8 +29,10 @@ if (prefersReducedMotion) {
 
 function initTheme() {
   const root = document.documentElement
-  const lightMode = safeStorage.get('campus-light-mode')
-  if (lightMode === '1') {
+  // 明暗直接取 store 的初始状态：它已经按 'campus-theme-mode' → 旧版
+  // 'campus-light-mode' → 配置的优先级算出结果，并解析了 'system' 的真实值。
+  // 入口再写一套独立判据（原来只看 === '1'）就会在 system 档上把首帧与运行时拆开。
+  if (useThemeStore.getState().isLightMode) {
     root.classList.remove('dark')
     root.setAttribute('data-light', '1')
   } else {

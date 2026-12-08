@@ -297,7 +297,7 @@ export const AccountPanel = memo(function AccountPanel({
                         <span className={cn(
                           'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
                           item.passwordSaved
-                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:text-emerald-400'
+                            ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
                             : 'bg-muted text-muted-foreground'
                         )}>
                           {item.passwordSaved ? t('account.passwordChipSaved') : t('account.passwordChipUnset')}

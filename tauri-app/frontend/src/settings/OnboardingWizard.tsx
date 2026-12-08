@@ -765,7 +765,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                               </p>
                             )}
                             {detectState === 'bound' && detectedOperator && (
-                              <p className="flex items-start gap-1.5 text-xs text-emerald-700 dark:text-emerald-400 dark:text-emerald-400">
+                              <p className="flex items-start gap-1.5 text-xs text-emerald-700 dark:text-emerald-400">
                                 <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                                 {t('onboarding.detectOperatorBound', { name: t(`settings.isp.${detectedOperator}`) })}
                               </p>
@@ -839,7 +839,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                                       </span>
                                       <span className={cn(
                                         'max-w-full truncate text-[11px] leading-none',
-                                        info ? 'font-mono text-emerald-700 dark:text-emerald-400 dark:text-emerald-400' : 'text-muted-foreground',
+                                        info ? 'font-mono text-emerald-700 dark:text-emerald-400' : 'text-muted-foreground',
                                       )}>
                                         {info ? info.account : statusQuerying && !bindStatuses ? '…' : t('onboarding.bindStatusUnbound')}
                                       </span>
@@ -1017,7 +1017,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                             <span className="flex items-center gap-1.5 text-muted-foreground">
                               <KeyRound className="h-3.5 w-3.5" />{t('onboarding.password')}
                             </span>
-                            <span className="font-mono text-emerald-700 dark:text-emerald-400 dark:text-emerald-400">
+                            <span className="font-mono text-emerald-700 dark:text-emerald-400">
                               {password ? '••••••••' : <span className="text-muted-foreground">-</span>}
                             </span>
                           </div>
@@ -1065,7 +1065,7 @@ export function OnboardingWizard({ open, onClose, adapters, onUpdateConfig, onLo
                             )}
                           </Button>
                         ) : (
-                          <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/10 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-400 dark:text-emerald-400">
+                          <div className="flex items-center justify-center gap-2 rounded-xl bg-emerald-500/10 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-400">
                             <Check className="h-4 w-4" /> {t('onboarding.loginSuccess')}
                           </div>
                         )}

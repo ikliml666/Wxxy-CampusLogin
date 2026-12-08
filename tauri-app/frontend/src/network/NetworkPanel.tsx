@@ -378,8 +378,8 @@ const CurfewListBlock = memo(function CurfewListBlock({
               className={cn(
                 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]',
                 cut
-                  ? 'bg-red-500/10 text-red-700 dark:text-red-400 dark:text-red-400'
-                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:text-emerald-400',
+                  ? 'bg-red-500/10 text-red-700 dark:text-red-400'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
                 // 当前连接的那一项描边：一眼看出「我现在正踩在这条规则上」
                 isCurrent && 'ring-1 ring-current',
               )}
@@ -629,8 +629,8 @@ const AdapterRow = memo(function AdapterRow({ adapter, isNightTarget, isCurrentO
               )}
               {traffic?.rateValid && (
                 <>
-                  <span className="text-emerald-700 dark:text-emerald-400 dark:text-emerald-400">↓ {formatBps(traffic.rxBps)}</span>
-                  <span className="text-sky-700 dark:text-sky-400 dark:text-sky-400">↑ {formatBps(traffic.txBps)}</span>
+                  <span className="text-emerald-700 dark:text-emerald-400">↓ {formatBps(traffic.rxBps)}</span>
+                  <span className="text-sky-700 dark:text-sky-400">↑ {formatBps(traffic.txBps)}</span>
                 </>
               )}
               {traffic && (
@@ -900,7 +900,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-7 gap-1 border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-400 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-700"
+                    className="h-7 gap-1 border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-400 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-800"
                     onClick={handleOutboundRestore}
                     disabled={restoringOutbound}
                     title={t('network.nightRestoreNowHint')}
@@ -1030,8 +1030,8 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                             className={cn(
                               'inline-flex shrink-0 items-center gap-1',
                               internetStatus[a.name].online
-                                ? 'text-emerald-700 dark:text-emerald-400 dark:text-emerald-400'
-                                : 'text-red-700 dark:text-red-400 dark:text-red-400',
+                                ? 'text-emerald-700 dark:text-emerald-400'
+                                : 'text-red-700 dark:text-red-400',
                             )}
                           >
                             <Globe className="h-3.5 w-3.5" />
@@ -1043,7 +1043,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                         {a.status !== 'connected' && (
                           <Badge variant="outline" size="sm" className={cn(
                             a.status === 'disabled' && 'border-red-500/30 text-red-700 dark:text-red-400',
-                            a.status === 'disconnected' && 'border-gray-500/30 text-gray-500',
+                            a.status === 'disconnected' && 'border-gray-500/30 text-gray-600 dark:text-gray-400',
                             a.status === 'enabledNoIp' && 'border-amber-500/30 text-amber-700 dark:text-amber-400',
                           )}>
                             {t(`network.status.${a.status}`)}
@@ -1083,7 +1083,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                       size="sm"
                       className={`h-7 gap-1 text-[11px] ${
                         a.status === 'disabled'
-                          ? 'border-green-500/30 text-green-700 dark:text-green-400 hover:border-green-500/50 hover:bg-green-500/10 hover:text-green-700'
+                          ? 'border-green-500/30 text-green-700 dark:text-green-400 hover:border-green-500/50 hover:bg-green-500/10 hover:text-green-800'
                           : 'border-destructive/30 text-destructive hover:border-destructive/50 hover:bg-destructive/10'
                       }`}
                       onClick={() =>
@@ -1113,7 +1113,7 @@ export const NetworkPanel = memo(function NetworkPanel({ adapters, onUpdateConfi
                         <Button
                           variant="outline"
                           size="sm"
-                          className="h-7 gap-1 border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-400 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-700"
+                          className="h-7 gap-1 border-amber-500/30 text-[11px] text-amber-700 dark:text-amber-400 hover:border-amber-500/50 hover:bg-amber-500/10 hover:text-amber-800"
                           onClick={handleOutboundRestore}
                           disabled={restoringOutbound || !config.enableNightOutboundSwitch}
                           title={t('network.outboundRestoreHint')}
