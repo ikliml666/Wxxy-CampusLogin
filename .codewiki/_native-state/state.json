@@ -3,12 +3,12 @@
   "repoRoot": "E:\\ik\\Documents\\trae_projects\\1\\Wxxy-CampusLogin",
   "consumedRange": {
     "baseCommit": "49deb8a359f05828dfe33a99be7e74c469dd6cd8",
-    "headCommit": "393bf735458997cb7a7e0b2b71472679e3cb5b7a"
+    "headCommit": "233271239a1b8a8624bbb81eb54f47680441b629"
   },
   "pendingChanges": {
     "state": "ok",
     "baseCommit": "49deb8a359f05828dfe33a99be7e74c469dd6cd8",
-    "headCommit": "393bf735458997cb7a7e0b2b71472679e3cb5b7a",
+    "headCommit": "233271239a1b8a8624bbb81eb54f47680441b629",
     "committed": [
       "android/frontend/src/index.css",
       "android/frontend/src/settings/OnboardingWizard.tsx",
@@ -29,11 +29,11 @@
   "engineVersion": "2.0.0",
   "scope": "auto",
   "effectiveScope": "stale",
-  "updateOutcome": "incremental",
+  "updateOutcome": "no_change",
   "fallbackReason": "",
   "missingRepair": null,
   "notes": [
-    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxe6mz50-0-native（67 个文件）"
+    "引擎原始树已留档：C:/Users/ik/AppData/Local/Temp/dsh-codewiki-native-raw/job-mxe6tntu-1-native（67 个文件）"
   ],
-  "updatedAt": "2026-12-08T04:16:27.223Z"
+  "updatedAt": "2026-12-08T04:17:05.388Z"
 }
