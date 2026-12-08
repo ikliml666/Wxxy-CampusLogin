@@ -442,7 +442,7 @@ export function SelfServicePanel() {
                 {onlineList === null ? t('account.selfDashboardIdle') : t('account.selfDashboardEmpty')}
               </div>
             )}
-            <p className="text-[11px] text-muted-foreground/70">{t('account.selfDashboardUnitNote')}</p>
+            <p className="text-[11px] text-tertiary-foreground">{t('account.selfDashboardUnitNote')}</p>
           </CardContent>
         </AnimatedCard>
       </div>

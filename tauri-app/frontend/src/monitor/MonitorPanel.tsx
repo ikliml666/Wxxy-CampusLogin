@@ -41,7 +41,7 @@ const AdapterStatusCard = memo(function AdapterStatusCard({ status, isPrimary }:
     )}>
       <div className={cn(
         'w-9 h-9 rounded-xl flex items-center justify-center shrink-0',
-        status.online ? 'bg-emerald-500/10 text-emerald-500' : 'bg-rose-500/10 text-rose-500'
+        status.online ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/10 text-rose-700 dark:text-rose-400'
       )}>
         {status.wireless ? <Wifi className="h-4 w-4" /> : <Cable className="h-4 w-4" />}
       </div>
@@ -49,14 +49,14 @@ const AdapterStatusCard = memo(function AdapterStatusCard({ status, isPrimary }:
         <div className="flex items-center gap-1.5">
           <span className="text-sm font-semibold truncate">{status.name}</span>
           {isPrimary && (
-            <Badge variant="outline" className="text-[9px] h-4 px-1 border-primary/30 text-primary">{t('monitor.primary')}</Badge>
+            <Badge variant="outline" className="text-[11px] h-4 px-1 border-primary/30 text-primary">{t('monitor.primary')}</Badge>
           )}
         </div>
         <span className="text-[11px] text-muted-foreground font-mono truncate block">{status.ip || t('auth.noIp')}</span>
       </div>
       <Badge variant="outline" className={cn(
-        'shrink-0 text-[10px] h-5 px-2 border-0 font-medium',
-        status.online ? 'bg-emerald-500/12 text-emerald-600' : 'bg-rose-500/12 text-rose-600'
+        'shrink-0 text-[11px] h-5 px-2 border-0 font-medium',
+        status.online ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-400' : 'bg-rose-500/12 text-rose-700 dark:text-rose-400'
       )}>
         {status.online ? <CheckCircle2 className="h-3 w-3 mr-1" /> : <XCircle className="h-3 w-3 mr-1" />}
         {statusText}
@@ -127,12 +127,12 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                 <CardIcon className={cn(
                   bgStatus.isRunning ? 'bg-emerald-500/10' : 'bg-muted'
                 )}>
-                  <Radar className={cn('h-5 w-5', bgStatus.isRunning ? 'text-emerald-500 animate-pulse' : 'text-muted-foreground')} />
+                  <Radar className={cn('h-5 w-5', bgStatus.isRunning ? 'text-emerald-700 dark:text-emerald-400 animate-pulse' : 'text-muted-foreground')} />
                 </CardIcon>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <CardTitle className="text-base">{t('monitor.networkStatusDetection')}</CardTitle>
-                    <Badge variant={bgStatus.isRunning ? 'success' : 'secondary'} className="text-[10px] h-[20px]">
+                    <Badge variant={bgStatus.isRunning ? 'success' : 'secondary'} className="text-[11px] h-[20px]">
                       <Clock className="h-2.5 w-2.5 mr-1" />
                       {bgStatus.checkCount > 9999 ? `${(bgStatus.checkCount / 1000).toFixed(1)}k` : bgStatus.checkCount} {t('common.times')}
                     </Badge>
@@ -220,7 +220,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
             </SettingRow>
             <SettingRow
               htmlFor="auto-exit-online"
-              icon={<DoorOpen className="h-4 w-4 text-amber-500" />}
+              icon={<DoorOpen className="h-4 w-4 text-amber-700 dark:text-amber-400" />}
               label={t('monitor.autoExitWhenOnline')}
               description={t('monitor.autoExitWhenOnlineDesc')}
             >
@@ -232,7 +232,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
             </SettingRow>
             <SettingRow
               htmlFor="auto-login-ready"
-              icon={<LogIn className="h-4 w-4 text-blue-500" />}
+              icon={<LogIn className="h-4 w-4 text-blue-700 dark:text-blue-400" />}
               label={t('monitor.autoLoginWhenReady')}
             >
               <Switch
@@ -243,7 +243,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
             </SettingRow>
             <SettingRow
               htmlFor="campus-exit-on-fail"
-              icon={<PowerOff className="h-4 w-4 text-rose-500" />}
+              icon={<PowerOff className="h-4 w-4 text-rose-700 dark:text-rose-400" />}
               label={t('monitor.autoExitNonCampus')}
               description={t('monitor.autoExitNonCampusDesc')}
             >
@@ -257,7 +257,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
             {/* 退出生效时段：SettingRow 横排与卡内其他行同构；time 组整体作右侧 children */}
             <SettingRow
               htmlFor="campus-exit-start-time"
-              icon={<AlarmClock className="h-4 w-4 text-rose-500" />}
+              icon={<AlarmClock className="h-4 w-4 text-rose-700 dark:text-rose-400" />}
               label={t('monitor.campusExitTimeWindow')}
               description={t('monitor.campusExitTimeWindowDesc')}
             >
@@ -305,7 +305,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
           <CardContent className="space-y-4">
             <SettingRow
               htmlFor="network-name-check"
-              icon={<Wifi className="h-4 w-4 text-violet-500" />}
+              icon={<Wifi className="h-4 w-4 text-violet-700 dark:text-violet-400" />}
               label={t('monitor.campusNetworkVerification')}
               description={t('monitor.campusNetworkVerificationDesc')}
             >
@@ -348,7 +348,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                     一行两个时间框已无法表达，摘要把当前星期实际生效的时段说清楚。 */}
                 <SettingRow
                   htmlFor={hasGroups(config.campusCheckWindows) ? undefined : "campus-check-start-time"}
-                  icon={<AlarmClock className="h-4 w-4 text-sky-500" />}
+                  icon={<AlarmClock className="h-4 w-4 text-sky-700 dark:text-sky-400" />}
                   label={t('monitor.campusCheckTimeRange')}
                 >
                   {/* 分组启用后右侧改为「当天生效时段」展示胶囊（不可编辑，与时间胶囊同族） */}
@@ -407,7 +407,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                       'h-7 inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 text-xs transition-colors duration-150',
                       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
                       hasGroups(config.campusCheckWindows)
-                        ? 'border-sky-500/40 bg-sky-500/10 text-sky-600 hover:bg-sky-500/15 dark:text-sky-400'
+                        ? 'border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-400 hover:bg-sky-500/15 dark:text-sky-400'
                         : 'border-input bg-card text-muted-foreground hover:bg-accent hover:text-foreground',
                     )}
                   >
@@ -418,7 +418,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                 {/* 每日定时登录(P2-32):SettingRow 横排,开关+time 同一右侧组(children 容器自带 shrink-0) */}
                 <SettingRow
                   htmlFor="scheduled-login-time"
-                  icon={<LogIn className="h-4 w-4 text-emerald-500" />}
+                  icon={<LogIn className="h-4 w-4 text-emerald-700 dark:text-emerald-400" />}
                   label={t('monitor.scheduledLoginTime')}
                   description={t('monitor.scheduledLoginTimeDesc')}
                 >
@@ -454,7 +454,7 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                 {/* 每日定时注销(P2-32):SettingRow 横排,与定时登录行同构 */}
                 <SettingRow
                   htmlFor="scheduled-logout-time"
-                  icon={<LogOut className="h-4 w-4 text-rose-500" />}
+                  icon={<LogOut className="h-4 w-4 text-rose-700 dark:text-rose-400" />}
                   label={t('monitor.scheduledLogoutTime')}
                   description={t('monitor.scheduledLogoutTimeDesc')}
                 >
@@ -492,16 +492,16 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
             <div className="flex items-center gap-2 pt-1">
               {(() => {
                 if (bgStatus.currentSsid) {
-                  return <Badge variant="outline" className="text-[10px]">{t('monitor.currentSsid', { ssid: bgStatus.currentSsid })}</Badge>
+                  return <Badge variant="outline" className="text-[11px]">{t('monitor.currentSsid', { ssid: bgStatus.currentSsid })}</Badge>
                 }
                 const primary = adapterStatuses.find(a => a.online)
                 if (primary && !primary.wireless) {
-                  return <Badge variant="outline" className="text-[10px]">{t('network.wired')}</Badge>
+                  return <Badge variant="outline" className="text-[11px]">{t('network.wired')}</Badge>
                 }
-                return <Badge variant="outline" className="text-[10px] text-muted-foreground">{t('monitor.ssidNotObtained')}</Badge>
+                return <Badge variant="outline" className="text-[11px] text-muted-foreground">{t('monitor.ssidNotObtained')}</Badge>
               })()}
               {bgStatus.onCampusNetwork !== undefined && (
-                <Badge variant={bgStatus.onCampusNetwork ? 'success' : 'destructive'} className="text-[10px]">
+                <Badge variant={bgStatus.onCampusNetwork ? 'success' : 'destructive'} className="text-[11px]">
                   {bgStatus.onCampusNetwork ? t('monitor.connectedToCampus') : t('monitor.notCampusNetwork')}
                 </Badge>
               )}

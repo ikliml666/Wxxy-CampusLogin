@@ -139,11 +139,11 @@ function SessionTimeRange({ row }: { row: SessionRow }) {
       {' – '}
       {logout ? (
         <>
-          {logoutDay !== login.slice(5, 10) && <span className="text-muted-foreground/70">{logoutDay} </span>}
+          {logoutDay !== login.slice(5, 10) && <span className="text-tertiary-foreground">{logoutDay} </span>}
           {logout.slice(11)}
         </>
       ) : (
-        <span className="ml-0.5 rounded-full bg-emerald-500/12 px-1.5 py-px text-[10px] font-medium text-emerald-600">
+        <span className="ml-0.5 rounded-full bg-emerald-500/12 px-1.5 py-px text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
           {t('account.selfOnlineBadge')}
         </span>
       )}
@@ -169,7 +169,7 @@ function RecentSessionRow({ row }: { row: SessionRow }) {
           {pay && <> · {pay}</>}
         </span>
       </div>
-      <div className="flex items-baseline gap-x-3 gap-y-0.5 flex-wrap text-[10px] text-muted-foreground font-mono min-w-0">
+      <div className="flex items-baseline gap-x-3 gap-y-0.5 flex-wrap text-[11px] text-muted-foreground font-mono min-w-0">
         <span className="shrink-0">{t('account.colIp')} {row.ip || '-'}</span>
         <span className="truncate">{t('account.colMac')} {row.mac ? formatMac(row.mac) : '-'}</span>
         <span className="ml-auto shrink-0">{t('account.colTerminalType')} {formatTerminalType(row.terminalType)}</span>
@@ -191,8 +191,8 @@ function BillSessionRow({ row }: { row: SessionRow }) {
           {' · '}<span className="text-foreground">{fmtMoney(row.costMoney)}</span> {t('account.selfMoneyBadge')}
         </span>
       </div>
-      <div className="text-[10px] text-muted-foreground font-mono truncate">{t('account.colIp')} {row.ip || '-'}</div>
-      <div className="border-t border-dashed border-border/50 pt-1.5 text-[10px] text-muted-foreground font-mono flex flex-wrap gap-x-4 gap-y-0.5">
+      <div className="text-[11px] text-muted-foreground font-mono truncate">{t('account.colIp')} {row.ip || '-'}</div>
+      <div className="border-t border-dashed border-border/50 pt-1.5 text-[11px] text-muted-foreground font-mono flex flex-wrap gap-x-4 gap-y-0.5">
         <span>{t('account.selfLogColIntlUp')} {fmt2(row.intlUp)} / {t('account.selfLogColIntlDown')} {fmt2(row.intlDown)}</span>
         <span>{t('account.selfLogColCnUp')} {fmt2(row.cnUp)} / {t('account.selfLogColCnDown')} {fmt2(row.cnDown)}</span>
         <span>{t('account.selfLogColNasIp')} {row.nasIp || '-'}{row.nasPort ? `:${row.nasPort}` : ''}</span>
@@ -211,7 +211,7 @@ function SessionDayGroups({ sessions, renderRow }: {
     <div className="space-y-3">
       {groups.map(g => (
         <div key={g.day} className="space-y-2">
-          <div className="flex items-center gap-2 text-[10px] text-muted-foreground">
+          <div className="flex items-center gap-2 text-[11px] text-muted-foreground">
             <span className="font-medium">{g.day}</span>
             <span className="h-px flex-1 bg-border/60" />
           </div>
@@ -330,7 +330,7 @@ export function SelfOnlineRecords(props: SelfOnlineRecordsProps) {
                     ['selfLogSumCount', logSummary.COU],
                   ] as const).map(([key, value]) => (
                     <div key={key} className="rounded-lg bg-muted/60 px-2 py-1.5">
-                      <div className="text-[10px] text-muted-foreground">{t(`account.${key}`)}</div>
+                      <div className="text-[11px] text-muted-foreground">{t(`account.${key}`)}</div>
                       <div className="font-mono text-[11px] font-medium">
                         {key === 'selfLogSumCount' ? String(Number(value ?? 0)) : fmt2(value)}
                       </div>
@@ -358,7 +358,7 @@ export function SelfOnlineRecords(props: SelfOnlineRecordsProps) {
                   ['selfLogSumCount', recentStats.count, (v: number) => String(v)],
                 ] as const).map(([key, value, fmt]) => (
                   <div key={key} className="rounded-lg bg-muted/60 px-2 py-1.5">
-                    <div className="text-[10px] text-muted-foreground">{t(`account.${key}`)}</div>
+                    <div className="text-[11px] text-muted-foreground">{t(`account.${key}`)}</div>
                     <div className="font-mono text-[11px] font-medium">{fmt(value)}</div>
                   </div>
                 ))}
@@ -370,7 +370,7 @@ export function SelfOnlineRecords(props: SelfOnlineRecordsProps) {
               {history === null ? t('account.selfDashboardIdle') : t('account.selfHistoryEmpty')}
             </div>
           )}
-          <p className="text-[11px] text-muted-foreground/70">{t('account.selfDashboardUnitNote')}</p>
+          <p className="text-[11px] text-tertiary-foreground">{t('account.selfDashboardUnitNote')}</p>
         </CardContent>
       </AnimatedCard>
     </div>

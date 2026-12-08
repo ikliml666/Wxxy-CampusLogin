@@ -252,28 +252,28 @@ export const AccountPanel = memo(function AccountPanel({
                         <span className="truncate">{item.displayName || item.id}</span>
                       </span>
                       {isActive && (
-                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
                           {t('account.currentInUse')}
                         </span>
                       )}
                     </div>
                     {/* 学号：标签在上、值以大字等宽字体作为主体标识 */}
-                    <p className="mt-2 text-[10px] leading-4 text-muted-foreground">{t('account.username')}</p>
+                    <p className="mt-2 text-[11px] leading-4 text-muted-foreground">{t('account.username')}</p>
                     <p className="truncate font-mono text-lg font-semibold leading-6 tracking-wide text-foreground">
                       {item.user || '-'}
                     </p>
                     {/* 运营商品牌色 chip + 密码状态 chip（不再堆灰度表单块） */}
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
                       <span className={cn(
-                        'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
+                        'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
                         operatorChipClass(item.operator)
                       )}>
                         {operatorKey ? t(operatorKey) : '-'}
                       </span>
                       <span className={cn(
-                        'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
+                        'inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium',
                         item.passwordSaved
-                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:text-emerald-400'
                           : 'bg-muted text-muted-foreground'
                       )}>
                         {item.passwordSaved ? t('account.passwordChipSaved') : t('account.passwordChipUnset')}
@@ -295,7 +295,7 @@ export const AccountPanel = memo(function AccountPanel({
                           autoFocus
                         />
                         <Button size="icon-sm" variant="ghost" onClick={() => void submitRename()} disabled={renaming}>
-                          <Check className="h-3.5 w-3.5 text-emerald-500" />
+                          <Check className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400" />
                         </Button>
                         <Button size="icon-sm" variant="ghost" onClick={cancelRename} disabled={renaming}>
                           <X className="h-3.5 w-3.5 text-muted-foreground" />
@@ -356,7 +356,7 @@ export const AccountPanel = memo(function AccountPanel({
               <div className="flex min-h-[9rem] flex-col items-center justify-center rounded-xl bg-muted p-3 text-center dark:bg-card">
                 <MascotFigure variant="empty" size="sm" className="mb-2" />
                 <p className="text-sm text-muted-foreground">{t('account.noSavedAccounts')}</p>
-                <p className="mt-1 text-xs text-muted-foreground/60">{t('account.noSavedAccountsTip')}</p>
+                <p className="mt-1 text-xs text-tertiary-foreground">{t('account.noSavedAccountsTip')}</p>
               </div>
             )}
             {/* 卡尾快捷操作区：编辑登录信息 / 绑定运营商 */}
@@ -502,7 +502,7 @@ export const AccountPanel = memo(function AccountPanel({
                     <span className="shrink-0 text-muted-foreground">{t(o.labelKey)}</span>
                     {info ? (
                       <span className="flex min-w-0 items-center gap-1.5">
-                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-500" />
+                        <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
                         <span className="min-w-0 truncate font-mono font-medium">{info.account}</span>
                         {info.passwordSet && (
                           revealedOp === o.value ? (
@@ -525,7 +525,7 @@ export const AccountPanel = memo(function AccountPanel({
                         )}
                       </span>
                     ) : (
-                      <span className="text-muted-foreground/60">{t('account.bindStatusNotBound')}</span>
+                      <span className="text-tertiary-foreground">{t('account.bindStatusNotBound')}</span>
                     )}
                   </div>
                 )

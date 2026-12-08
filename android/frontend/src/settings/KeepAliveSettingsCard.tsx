@@ -92,7 +92,7 @@ export function KeepAliveSettingsCard() {
           <div className="space-y-0.5 min-w-0">
             <div className="flex items-center gap-2">
               <span className="text-sm font-medium">{t('settings.keepAliveStatus')}</span>
-              <Badge variant={ignoring ? 'success' : 'secondary'} className="text-[10px]">
+              <Badge variant={ignoring ? 'success' : 'secondary'} className="text-[11px]">
                 {ignoring ? t('settings.keepAliveAllowed') : t('settings.keepAliveRestricted')}
               </Badge>
             </div>

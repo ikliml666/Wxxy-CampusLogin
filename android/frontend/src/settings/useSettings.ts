@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { tauriApiWithRetry as api } from '@/hooks/tauriApi'
 import { useConfigStore } from '@/hooks/useConfigStore'
-import { useThemeStore } from '@/hooks/useThemeStore'
+import { useThemeStore, type ThemeMode } from '@/hooks/useThemeStore'
 import { useLogToastStore } from '@/hooks/useLogToastStore'
 import { useShallow } from 'zustand/react/shallow'
 import { safeStorage } from '@/lib/utils'
@@ -33,13 +33,18 @@ export function useSettings() {
 
   const configEnableNotification = useConfigStore((s) => s.config.enableNotification)
 
-  const handleToggleLightMode = useCallback(() => {
-    const current = useThemeStore.getState().isLightMode
-    const next = !current
-    useThemeStore.getState().setIsLightMode(next)
-    useConfigStore.getState().updateConfig({ themeMode: next ? 'light' : 'dark' })
-    safeStorage.set('campus-light-mode', next ? '1' : '0')
+  // 外观模式是权威设置：写 store（即时生效）+ 写 config（持久化）。
+  // 存储键与首帧脚本的协作在 useThemeStore.persistMode 里统一处理。
+  const handleSetThemeMode = useCallback((mode: ThemeMode) => {
+    useThemeStore.getState().setThemeMode(mode)
+    useConfigStore.getState().updateConfig({ themeMode: mode })
   }, [])
+
+  // 标题栏的一键明暗反转：明确落成 light/dark，因此会退出「跟随系统」
+  const handleToggleLightMode = useCallback(() => {
+    const next = !useThemeStore.getState().isLightMode
+    handleSetThemeMode(next ? 'light' : 'dark')
+  }, [handleSetThemeMode])
 
   const handleToggleNotification = useCallback(async () => {
     const next = configEnableNotification !== false ? false : true
@@ -66,6 +71,7 @@ export function useSettings() {
 
   return {
     ...store,
+    handleSetThemeMode,
     handleToggleLightMode,
     handleToggleNotification,
     handleSetAutoLaunch,

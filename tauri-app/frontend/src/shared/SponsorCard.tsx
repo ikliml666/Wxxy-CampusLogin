@@ -96,7 +96,7 @@ export function SponsorCard({ open, onClose }: SponsorCardProps) {
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5 text-sm font-semibold">
-                  <Heart className="h-4 w-4 text-rose-500 fill-rose-500 shrink-0" aria-hidden="true" />
+                  <Heart className="h-4 w-4 text-rose-700 dark:text-rose-400 fill-rose-500 shrink-0" aria-hidden="true" />
                   {t('sponsor.title')}
                 </div>
                 <p className="text-xs text-muted-foreground mt-1 leading-relaxed">{t('sponsor.desc')}</p>

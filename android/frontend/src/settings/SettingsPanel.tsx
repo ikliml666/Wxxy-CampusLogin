@@ -344,7 +344,7 @@ export const SettingsPanel = memo(function SettingsPanel({
               </div>
               {config.allow2dFaceVerify === true && (
                 <div className="flex items-center justify-between gap-2 pl-0.5">
-                  <span className={cn('text-[11px]', hasTemplate() ? 'text-muted-foreground' : 'text-amber-600 dark:text-amber-400')}>
+                  <span className={cn('text-[11px]', hasTemplate() ? 'text-muted-foreground' : 'text-amber-700 dark:text-amber-400 dark:text-amber-400')}>
                     {hasTemplate() ? t('face.enrolled') : t('face.notEnrolled')}
                   </span>
                   <Button
@@ -476,7 +476,7 @@ export const SettingsPanel = memo(function SettingsPanel({
                 <Clock className="h-3.5 w-3.5 text-muted-foreground mt-0.5 shrink-0" />
                 <div className="text-[11px] text-muted-foreground space-y-1">
                   <p><span className="font-medium text-foreground/80">{t('settings.ttfbExplanation')}</span>{t('settings.ttfbExplanationDetail')}</p>
-                  <p><span className="font-medium text-emerald-500">{t('settings.contentTransferExplanation')}</span>{t('settings.contentTransferExplanationDetail')}</p>
+                  <p><span className="font-medium text-emerald-700 dark:text-emerald-400">{t('settings.contentTransferExplanation')}</span>{t('settings.contentTransferExplanationDetail')}</p>
                   <p><span className="font-medium text-pink-400">{t('settings.networkLatencyExplanation')}</span>{t('settings.networkLatencyExplanationDetail')}</p>
                   <p><span className="font-medium text-foreground/80">{t('settings.recommendation')}</span>{t('settings.recommendationDetail')}</p>
                 </div>

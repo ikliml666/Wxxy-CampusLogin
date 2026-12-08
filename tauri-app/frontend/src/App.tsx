@@ -171,7 +171,7 @@ function AppInner() {
   const { handleAddAccount, handleDeleteAccount, handleSwitchAccount, handleRenameAccount } = useAccount()
   // 删除账号属破坏性操作：二次确认开关开启时每次都要验证，不受验证时效影响
   const ensureDestructiveVerified = useDestructiveVerify()
-  const { handleToggleLightMode, handleToggleNotification, handleSetAutoLaunch, handleSetTheme } = useSettings()
+  const { handleToggleLightMode, handleSetThemeMode, handleToggleNotification, handleSetAutoLaunch, handleSetTheme } = useSettings()
 
   const { logs, toasts, removeToast, setLogs } = useLogToastStore(
     useShallow((s) => ({
@@ -543,7 +543,7 @@ function AppInner() {
           open={themeOpen}
           onClose={() => setThemeOpen(false)}
           onSetTheme={handleSetTheme}
-          onToggleLightMode={handleToggleLightMode}
+          onSetThemeMode={handleSetThemeMode}
           // 自定义主色调：store 由 ThemeDialog 内部即时写入（预览），这里负责持久化到 config
           onSetCustomColor={(hex) => updateConfig({ customThemeColor: hex })}
         />

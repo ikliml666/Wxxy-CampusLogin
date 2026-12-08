@@ -134,8 +134,8 @@ export const LatencyTimeline = React.memo(function LatencyTimeline({ totalMs, dn
                 <TooltipTrigger asChild>
                   <div className="flex items-center gap-1 cursor-help">
                     <div className={cn('w-1.5 h-1.5 rounded-full shrink-0', seg.dot)} />
-                    <span className="text-[10px] font-medium text-foreground/80">{t(seg.label)}</span>
-                    <span className="text-[10px] tabular-nums text-muted-foreground">{seg.ms}ms</span>
+                    <span className="text-[11px] font-medium text-foreground/80">{t(seg.label)}</span>
+                    <span className="text-[11px] tabular-nums text-muted-foreground">{seg.ms}ms</span>
                   </div>
                 </TooltipTrigger>
                 <TooltipContent side="top">
@@ -147,10 +147,10 @@ export const LatencyTimeline = React.memo(function LatencyTimeline({ totalMs, dn
           ) : (
             <div className="flex items-center gap-1">
               <div className={cn('w-1.5 h-1.5 rounded-full shrink-0', levelColor.dot)} />
-              <span className={cn('text-[10px] font-medium', totalTextColor)}>{totalMs}ms</span>
+              <span className={cn('text-[11px] font-medium', totalTextColor)}>{totalMs}ms</span>
             </div>
           )}
-          <span className="text-[10px] font-semibold tabular-nums ml-auto text-foreground/90 pl-2 border-l border-border/40">
+          <span className="text-[11px] font-semibold tabular-nums ml-auto text-foreground/90 pl-2 border-l border-border/40">
             {totalMs >= 0 ? `${totalMs}ms` : '—'}
           </span>
         </div>

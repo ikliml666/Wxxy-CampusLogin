@@ -214,8 +214,8 @@ function AppInner() {
         <span
           className={cn(
             'h-2.5 w-2.5 rounded-full',
-            status?.state === 'online' && 'bg-emerald-500 shadow-[0_0_8px_currentColor] text-emerald-500',
-            status?.state === 'loading' && 'bg-amber-500 text-amber-500 animate-pulse',
+            status?.state === 'online' && 'bg-emerald-500 shadow-[0_0_8px_currentColor] text-emerald-700 dark:text-emerald-400',
+            status?.state === 'loading' && 'bg-amber-500 text-amber-700 dark:text-amber-400 animate-pulse',
             (status?.state === 'offline' || status?.state === 'error') && 'bg-zinc-500'
           )}
         />
@@ -235,7 +235,7 @@ function AppInner() {
             type="button"
             aria-label={t('titlebar.newVersionFound', { version: latestVersion })}
             onClick={() => useQualityStore.getState().setUpdatePromptOpen(true)}
-            className="shrink-0 flex items-center gap-1.5 text-xs px-2.5 py-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-medium rounded-full active:scale-[0.98] transition-transform"
+            className="shrink-0 flex items-center gap-1.5 text-xs px-2.5 py-1 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:text-emerald-400 font-medium rounded-full active:scale-[0.98] transition-transform"
           >
             <ArrowUpCircle className="h-3.5 w-3.5" aria-hidden="true" />
             v{latestVersion}
@@ -253,7 +253,7 @@ function AppInner() {
           </button>
         )}
         {/* ml-auto:胶囊隐藏(质量关闭)时图标组仍固定右侧,由第一个图标接管 flex-1 的推开职责 */}
-        <button type="button" aria-label={t('titlebar.sponsor')} onClick={() => setSponsorOpen(true)} className="ml-auto p-1 text-muted-foreground active:text-rose-500">
+        <button type="button" aria-label={t('titlebar.sponsor')} onClick={() => setSponsorOpen(true)} className="ml-auto p-1 text-muted-foreground active:text-rose-700 active:dark:text-rose-400">
           <Heart className="h-5 w-5" />
         </button>
         <button type="button" aria-label={t('panel.settings')} onClick={() => handleTabChange('more')} className="p-1 text-muted-foreground active:text-foreground">
@@ -331,11 +331,11 @@ function AppInner() {
             useThemeStore.getState().setThemeName(name as ThemeName)
             safeStorage.set('campus-theme', name)
           }}
-          onToggleLightMode={() => {
-            const next = !useThemeStore.getState().isLightMode
-            useThemeStore.getState().setIsLightMode(next)
-            updateConfig({ themeMode: next ? 'light' : 'dark' })
-            safeStorage.set('campus-light-mode', next ? '1' : '0')
+          onSetThemeMode={(mode) => {
+            // 与 useSettings.handleSetThemeMode 同构:store 即时生效 + config 持久化,
+            // 存储键与首帧脚本的协作统一在 useThemeStore.persistMode 内处理
+            useThemeStore.getState().setThemeMode(mode)
+            updateConfig({ themeMode: mode })
           }}
           // 自定义主色调：store 由 ThemeDialog 内部即时写入（预览），这里负责持久化到 config
           onSetCustomColor={(hex) => updateConfig({ customThemeColor: hex })}

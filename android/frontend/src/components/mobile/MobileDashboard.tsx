@@ -22,10 +22,10 @@ import { Switch } from '@/components/ui/switch'
 type LampState = 'online' | 'offline' | 'loading' | 'error'
 
 const LAMP_COLOR: Record<LampState, string> = {
-  online: 'bg-emerald-500 text-emerald-500',
+  online: 'bg-emerald-500 text-emerald-700 dark:text-emerald-400',
   offline: 'bg-zinc-500 text-zinc-500',
-  loading: 'bg-amber-500 text-amber-500',
-  error: 'bg-red-500 text-red-500',
+  loading: 'bg-amber-500 text-amber-700 dark:text-amber-400',
+  error: 'bg-red-500 text-red-700 dark:text-red-400',
 }
 
 // quickActions 已被排除,其 handler 不会触发;DashboardPanel props 必填故传 noop

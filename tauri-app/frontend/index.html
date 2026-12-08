@@ -9,8 +9,12 @@
     <script>
       (function(){
         try{
+          // 外观：'1' 浅色 / '0' 深色 / 'system' 跟随系统（首帧就要定下来，
+          // 否则跟随系统的用户在启动时会先看到另一侧的底色再跳变）
           var lm=localStorage.getItem('campus-light-mode');
-          if(lm==='1'){
+          var preferLight = lm==='1' || (lm==='system'
+            && window.matchMedia('(prefers-color-scheme: light)').matches);
+          if(preferLight){
             document.documentElement.setAttribute('data-light','1');
           } else {
             document.documentElement.classList.add('dark');

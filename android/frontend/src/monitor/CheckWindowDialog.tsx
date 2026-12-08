@@ -119,7 +119,7 @@ export const CheckWindowDialog = ({
       <DialogContent className="w-[min(92vw,480px)] max-h-[86vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <CalendarDays className="h-4 w-4 text-sky-500" />
+            <CalendarDays className="h-4 w-4 text-sky-700 dark:text-sky-400" />
             {t('monitor.checkWeekdayTitle')}
           </DialogTitle>
           <DialogDescription>{t('monitor.checkWeekdayDesc')}</DialogDescription>

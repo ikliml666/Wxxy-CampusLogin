@@ -663,7 +663,7 @@ export const SettingsPanel = memo(function SettingsPanel({
               <Clock className="h-3.5 w-3.5 text-muted-foreground mt-0.5 shrink-0" />
               <div className="text-[11px] text-muted-foreground space-y-1">
                 <p><span className="font-medium text-foreground/80">{t('settings.ttfbExplanation')}</span>{t('settings.ttfbExplanationDetail')}</p>
-                <p><span className="font-medium text-emerald-500">{t('settings.contentTransferExplanation')}</span>{t('settings.contentTransferExplanationDetail')}</p>
+                <p><span className="font-medium text-emerald-700 dark:text-emerald-400">{t('settings.contentTransferExplanation')}</span>{t('settings.contentTransferExplanationDetail')}</p>
                 <p><span className="font-medium text-pink-400">{t('settings.networkLatencyExplanation')}</span>{t('settings.networkLatencyExplanationDetail')}</p>
               </div>
             </div>

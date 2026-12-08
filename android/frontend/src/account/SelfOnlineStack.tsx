@@ -272,11 +272,11 @@ export function OnlineDeviceStackCard({
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {alias && (
-            <span className="max-w-[7em] truncate rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-foreground">
+            <span className="max-w-[7em] truncate rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-foreground">
               {alias}
             </span>
           )}
-          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+          <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
             {terminalType}
           </span>
           {onRename && (
@@ -294,11 +294,11 @@ export function OnlineDeviceStackCard({
       {/* IP / MAC 垂直芯片：IP 在上、MAC 垂直对齐在下；芯片与卡面互为反色保持层次 */}
       <div className="mt-2.5 space-y-2">
         <div className="min-w-0 rounded-lg bg-muted px-2.5 py-1.5 dark:bg-card">
-          <p className="text-[10px] leading-4 text-muted-foreground">{t('account.colIp')}</p>
+          <p className="text-[11px] leading-4 text-muted-foreground">{t('account.colIp')}</p>
           <p className="truncate font-mono text-xs leading-5 text-foreground">{ip}</p>
         </div>
         <div className="min-w-0 rounded-lg bg-muted px-2.5 py-1.5 dark:bg-card">
-          <p className="text-[10px] leading-4 text-muted-foreground">{t('account.colMac')}</p>
+          <p className="text-[11px] leading-4 text-muted-foreground">{t('account.colMac')}</p>
           <p className="truncate font-mono text-xs leading-5 text-foreground">{mac}</p>
         </div>
       </div>
@@ -307,14 +307,14 @@ export function OnlineDeviceStackCard({
             不许收缩就把右侧「注销」挤出卡片；值本身保持单行、按需向两端让位 */}
         <div className="flex min-w-0 gap-4">
           <div className="min-w-0">
-            <p className="text-[10px] whitespace-nowrap text-muted-foreground">{t('account.colUseFlow')}</p>
+            <p className="text-[11px] whitespace-nowrap text-muted-foreground">{t('account.colUseFlow')}</p>
             <p className="font-mono text-xs font-medium whitespace-nowrap text-foreground">
               {flowMb}
-              <span className="ml-0.5 text-[10px] font-normal text-muted-foreground">M</span>
+              <span className="ml-0.5 text-[11px] font-normal text-muted-foreground">M</span>
             </p>
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] whitespace-nowrap text-muted-foreground">{t('account.colUseTime')}</p>
+            <p className="text-[11px] whitespace-nowrap text-muted-foreground">{t('account.colUseTime')}</p>
             <p className="font-mono text-xs font-medium whitespace-nowrap text-foreground">{durationMin}</p>
           </div>
         </div>

@@ -26,6 +26,12 @@ export default {
           DEFAULT: 'hsl(var(--muted))',
           foreground: 'hsl(var(--muted-foreground))',
         },
+        // tertiary 是 HIG 的 tertiary label 语义层：比 secondary(muted-foreground) 弱一档，
+        // 但仍是实色、对比度仍达 4.5:1。层级由语义令牌表达，不再靠 text-*/50 的透明度叠加
+        // 制造——透明度会把文字一路压到 2.4:1。
+        tertiary: {
+          foreground: 'hsl(var(--tertiary-foreground))',
+        },
         accent: {
           DEFAULT: 'hsl(var(--accent))',
           foreground: 'hsl(var(--accent-foreground))',
@@ -57,7 +63,11 @@ export default {
         sm: 'calc(var(--radius) - 4px)',
       },
       fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+        // 系统字体优先（typography.md：优先使用平台系统字体，自定义字体只用于品牌表达）。
+        // 原栈把 Inter 放在首位，但项目并未加载 Inter 字体文件，实际一直靠回退渲染；
+        // 显式回退链让 Windows 用 Segoe UI Variable、macOS 用 SF、中文落到雅黑/思源，
+        // 各平台都拿到系统为该语种调校过的字形与字重。
+        sans: ['system-ui', '-apple-system', 'BlinkMacSystemFont', '"Segoe UI Variable Text"', '"Segoe UI"', 'Roboto', '"Helvetica Neue"', '"PingFang SC"', '"Microsoft YaHei"', '"Noto Sans SC"', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'Consolas', 'monospace'],
       },
       animation: {

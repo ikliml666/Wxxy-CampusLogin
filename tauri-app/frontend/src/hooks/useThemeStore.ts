@@ -1,4 +1,4 @@
-// 主题领域 store：负责主题名称、浅色模式、自定义主题色、玻璃档位及 DOM 副作用
+// 主题领域 store：负责主题名称、外观模式（浅色/深色/跟随系统）、自定义主题色、玻璃档位及 DOM 副作用
 import { create } from 'zustand'
 import type { ThemeName, GlassLevel } from '@/shared'
 import { VALID_THEMES, VALID_GLASS_LEVELS } from '@/settings/constants'
@@ -6,13 +6,62 @@ import type { Config } from '@/settings'
 import { safeStorage } from '@/lib/utils'
 import { hexToHsl } from '@/lib/color'
 
+/**
+ * 外观模式。`system` 是 HIG 要求的默认答案：应用不该用自己的一套外观开关
+ * 覆盖系统选择，系统在浅色/深色之间切换时应用必须跟着变
+ * （dark-mode.md：Avoid offering an app-specific appearance setting）。
+ * 显式的 light/dark 仍然保留——用户明确选过就尊重用户的明确选择。
+ */
+export type ThemeMode = 'light' | 'dark' | 'system'
+
+const MODE_STORAGE_KEY = 'campus-theme-mode'
+const LIGHT_STORAGE_KEY = 'campus-light-mode'
+
+function readStoredMode(): ThemeMode | null {
+  const raw = safeStorage.get(MODE_STORAGE_KEY)
+  return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : null
+}
+
+/**
+ * 系统外观查询。浏览器/WebView2 里一定存在；测试与 SSR 环境可能没有 matchMedia，
+ * 此时按深色处理（产品默认观感），而不是让整个 store 模块在导入阶段就抛错。
+ */
+const systemQuery: MediaQueryList | null =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: light)')
+    : null
+
+function systemPrefersLight(): boolean {
+  return systemQuery ? systemQuery.matches : false
+}
+
+function resolveLight(mode: ThemeMode): boolean {
+  if (mode === 'light') return true
+  if (mode === 'dark') return false
+  return systemPrefersLight()
+}
+
+/** 首帧脚本（index.html）读这个键：跟随系统时存 'system'，由脚本自己查媒体查询，
+    避免首帧先按某一侧渲染再跳变。 */
+function persistMode(mode: ThemeMode, isLightMode: boolean) {
+  safeStorage.set(MODE_STORAGE_KEY, mode)
+  safeStorage.set(LIGHT_STORAGE_KEY, mode === 'system' ? 'system' : isLightMode ? '1' : '0')
+}
+
+const initialMode: ThemeMode =
+  readStoredMode() ?? (safeStorage.get(LIGHT_STORAGE_KEY) === '1' ? 'light' : 'dark')
+
 interface ThemeStore {
   themeName: ThemeName
+  /** 派生状态：当前实际是否浅色。存量组件只关心这个布尔值。 */
   isLightMode: boolean
+  /** 权威状态：用户选的是浅色、深色，还是跟随系统 */
+  themeMode: ThemeMode
   customThemeColor: string
   glassLevel: GlassLevel
   setThemeName: (name: ThemeName) => void
   setIsLightMode: (v: boolean) => void
+  setThemeMode: (mode: ThemeMode) => void
   setGlassLevel: (v: GlassLevel) => void
   initTheme: (cfg: Partial<Config>) => void
   setCustomThemeColor: (color: string) => void
@@ -20,7 +69,8 @@ interface ThemeStore {
 
 export const useThemeStore = create<ThemeStore>((set) => ({
   themeName: 'default',
-  isLightMode: (() => { const lm = safeStorage.get('campus-light-mode'); return lm === '1' })(),
+  themeMode: initialMode,
+  isLightMode: resolveLight(initialMode),
   customThemeColor: '#6366f1',
   glassLevel: (() => {
     const gl = safeStorage.get('campus-glass-level') as GlassLevel | null
@@ -31,32 +81,34 @@ export const useThemeStore = create<ThemeStore>((set) => ({
 
   setThemeName: (name) => set({ themeName: name }),
   setIsLightMode: (v) => set({ isLightMode: v }),
+  setThemeMode: (mode) => set({ themeMode: mode, isLightMode: resolveLight(mode) }),
   setGlassLevel: (v) => set({ glassLevel: v }),
 
   initTheme: (cfg) => {
     const savedTheme = safeStorage.get('campus-theme') as ThemeName | null
     if (savedTheme && VALID_THEMES.includes(savedTheme)) set({ themeName: savedTheme })
-    const lightModeStorage = safeStorage.get('campus-light-mode')
-    if (lightModeStorage === '1') {
-      set({ isLightMode: true })
-    } else if (lightModeStorage === '0') {
-      set({ isLightMode: false })
-    } else if (cfg.themeMode === 'light') {
-      set({ isLightMode: true })
-      safeStorage.set('campus-light-mode', '1')
-    } else if (cfg.themeMode === 'dark') {
-      set({ isLightMode: false })
-      safeStorage.set('campus-light-mode', '0')
-    } else if (cfg.themeMode === 'system') {
-      const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches
-      set({ isLightMode: prefersLight })
-      safeStorage.set('campus-light-mode', prefersLight ? '1' : '0')
-    }
+
+    // 外观模式：用户显式选过（localStorage）优先，其次是持久化配置，最后默认深色
+    const cfgMode: ThemeMode | null =
+      cfg.themeMode === 'light' || cfg.themeMode === 'dark' || cfg.themeMode === 'system'
+        ? cfg.themeMode
+        : null
+    const mode: ThemeMode = readStoredMode() ?? cfgMode ?? 'dark'
+    const isLight = resolveLight(mode)
+    set({ themeMode: mode, isLightMode: isLight })
+    persistMode(mode, isLight)
+
     if (cfg.customThemeColor) set({ customThemeColor: cfg.customThemeColor })
   },
 
   setCustomThemeColor: (color) => set({ customThemeColor: color }),
 }))
+
+// 系统外观变化：仅在「跟随系统」档下跟随，显式浅/深色不受影响
+systemQuery?.addEventListener('change', (e) => {
+  if (useThemeStore.getState().themeMode !== 'system') return
+  useThemeStore.setState({ isLightMode: e.matches })
+})
 
 // 主题副作用：监听 isLightMode/themeName/customThemeColor/glassLevel 变化，切换 DOM class 与 CSS 变量
 useThemeStore.subscribe((state, prev) => {
@@ -64,6 +116,10 @@ useThemeStore.subscribe((state, prev) => {
   if (state.glassLevel !== prev.glassLevel) {
     document.documentElement.setAttribute('data-glass', state.glassLevel)
     safeStorage.set('campus-glass-level', state.glassLevel)
+  }
+  // 外观模式与派生布尔一起持久化，保证下次启动首帧（index.html 内联脚本）读到同一结论
+  if (state.themeMode !== prev.themeMode || state.isLightMode !== prev.isLightMode) {
+    persistMode(state.themeMode, state.isLightMode)
   }
   if (state.isLightMode !== prev.isLightMode) {
     document.documentElement.classList.toggle('dark', !state.isLightMode)

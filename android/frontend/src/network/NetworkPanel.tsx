@@ -226,7 +226,7 @@ const SavedNetworkPicker = memo(function SavedNetworkPicker({
       <div className="flex items-center gap-1.5">
         <span className={cn('h-1.5 w-1.5 rounded-full', tone === 'cut' ? 'bg-red-500' : 'bg-emerald-500')} />
         <span className="text-[11px] font-medium text-muted-foreground">{title}</span>
-        <span className="ml-auto text-[11px] tabular-nums text-muted-foreground/60">{items.length}</span>
+        <span className="ml-auto text-[11px] tabular-nums text-tertiary-foreground">{items.length}</span>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-1.5">
         {items.map((name) => {
@@ -237,8 +237,8 @@ const SavedNetworkPicker = memo(function SavedNetworkPicker({
               className={cn(
                 'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px]',
                 tone === 'cut'
-                  ? 'bg-red-500/10 text-red-600 dark:text-red-400'
-                  : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400',
+                  ? 'bg-red-500/10 text-red-700 dark:text-red-400 dark:text-red-400'
+                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 dark:text-emerald-400',
                 isCurrent && 'ring-1 ring-current'
               )}
             >
@@ -325,15 +325,15 @@ const SavedNetworkPicker = memo(function SavedNetworkPicker({
                     </span>
                     <span className="flex-1 truncate font-medium">{row.ssid}</span>
                     {inConflict && !checked ? (
-                      <span className="shrink-0 text-[10px] text-amber-600 dark:text-amber-400">
+                      <span className="shrink-0 text-[11px] text-amber-700 dark:text-amber-400 dark:text-amber-400">
                         {t('network.wifiCurfewInOtherList')}
                       </span>
                     ) : !row.inSystem ? (
-                      <span className="shrink-0 text-[10px] text-muted-foreground/70">{t('network.wifiCurfewNotSaved')}</span>
+                      <span className="shrink-0 text-[11px] text-tertiary-foreground">{t('network.wifiCurfewNotSaved')}</span>
                     ) : openNet ? (
-                      <span className="shrink-0 text-[10px] text-emerald-600 dark:text-emerald-400">{t('network.wifiCurfewOpen')}</span>
+                      <span className="shrink-0 text-[11px] text-emerald-700 dark:text-emerald-400 dark:text-emerald-400">{t('network.wifiCurfewOpen')}</span>
                     ) : (
-                      <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-tertiary-foreground" />
                     )}
                     <span
                       aria-hidden="true"
@@ -708,10 +708,10 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
                   onCommit={commitPrepareAt}
                   buttonClassName={cn(
                     'text-[13px] font-medium',
-                    prepareMinutes === 0 ? 'text-muted-foreground/50' : 'text-foreground'
+                    prepareMinutes === 0 ? 'text-tertiary-foreground' : 'text-foreground'
                   )}
                 />
-                <span className="text-[10px] text-muted-foreground">{t('network.curfewPrepNode')}</span>
+                <span className="text-[11px] text-muted-foreground">{t('network.curfewPrepNode')}</span>
               </div>
               <span className="h-px flex-1 bg-border" />
               <div className="flex flex-col items-center gap-0.5">
@@ -719,7 +719,7 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
                 <span className="text-[13px] font-medium tabular-nums text-foreground">
                   {String(Math.floor(todaySwitchMinutes / 60)).padStart(2, '0')}:{String(todaySwitchMinutes % 60).padStart(2, '0')}
                 </span>
-                <span className="text-[10px] text-muted-foreground">{t('network.curfewSwitchNode')}</span>
+                <span className="text-[11px] text-muted-foreground">{t('network.curfewSwitchNode')}</span>
               </div>
               <span className="h-px flex-1 bg-border" />
               <div className="flex flex-col items-center gap-0.5">
@@ -731,7 +731,7 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
                   onCommit={total => onUpdateConfig({ nightRestoreMinutes: total })}
                   buttonClassName="text-[13px] font-medium text-foreground"
                 />
-                <span className="text-[10px] text-muted-foreground">{t('network.curfewRestoreNode')}</span>
+                <span className="text-[11px] text-muted-foreground">{t('network.curfewRestoreNode')}</span>
               </div>
             </div>
 
@@ -835,7 +835,7 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
                 </button>
               </div>
               {curfewTestResult && (
-                <span className="text-[10px] text-muted-foreground/80 break-all">
+                <span className="text-[11px] text-muted-foreground break-all">
                   {t('network.wifiCurfewTestDone')}: {JSON.stringify(curfewTestResult)}
                 </span>
               )}
@@ -926,7 +926,7 @@ export const NetworkPanel = memo(function NetworkPanel({ onUpdateConfig }: Netwo
                 </div>
               </div>
               {dotStatus && dotStatus.writable !== true && (
-                <p className="text-[11px] text-amber-600">{t('network.privateDnsNeedGrantShort')}</p>
+                <p className="text-[11px] text-amber-700 dark:text-amber-400">{t('network.privateDnsNeedGrantShort')}</p>
               )}
             </div>
           </CardContent>

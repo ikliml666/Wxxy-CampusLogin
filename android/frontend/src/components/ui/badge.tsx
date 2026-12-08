@@ -18,7 +18,7 @@ const badgeVariants = cva(
       },
       size: {
         default: 'h-5',
-        sm: 'h-4 text-[10px] px-1.5',
+        sm: 'h-4 text-[11px] px-1.5',
         lg: 'h-6 text-sm',
       },
     },
