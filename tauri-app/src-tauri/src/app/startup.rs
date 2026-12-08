@@ -264,11 +264,16 @@ fn setup_app(app: &mut tauri::App, core_count: usize) -> Result<(), Box<dyn std:
                     }
                     Err(reason) => {
                         crate::log_warn!("lightweight", "未恢复上次窗口位置（{}），保持居中默认", reason);
+                        // 默认尺寸按大屏定，小屏上等比缩进工作区再记录几何
+                        crate::app::lightweight::fit_default_window(&window);
                         crate::app::lightweight::capture_geometry(&window);
                     }
                 }
             }
-            None => crate::app::lightweight::capture_geometry(&window),
+            None => {
+                crate::app::lightweight::fit_default_window(&window);
+                crate::app::lightweight::capture_geometry(&window);
+            }
         }
     }
 

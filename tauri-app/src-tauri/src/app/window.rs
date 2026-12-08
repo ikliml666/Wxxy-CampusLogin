@@ -260,11 +260,15 @@ fn rebuild_main_window(app: &tauri::AppHandle) -> Result<(), Box<dyn std::error:
                 }
                 Err(reason) => {
                     crate::log_warn!("lightweight", "未恢复窗口几何（{}），保持配置默认", reason);
+                    crate::app::lightweight::fit_default_window(&window);
                     crate::app::lightweight::capture_geometry(&window);
                 }
             }
         }
-        None => crate::app::lightweight::capture_geometry(&window),
+        None => {
+            crate::app::lightweight::fit_default_window(&window);
+            crate::app::lightweight::capture_geometry(&window);
+        }
     }
     crate::log_info!("lightweight", "主窗口已重建，等待前端就绪后显示");
 

@@ -159,6 +159,113 @@ pub fn restore_geometry(
 /// 显示器矩形，物理像素：(x, y, width, height)
 pub type MonitorRect = (i32, i32, u32, u32);
 
+/// 主窗口最小尺寸（逻辑像素）。与 tauri.conf.json 的 minWidth/minHeight 一致，
+/// 由 tests::默认主窗口_收敛为1368x889且居中 断言守住，改一处必须改另一处。
+pub const MIN_WINDOW_WIDTH: f64 = 960.0;
+pub const MIN_WINDOW_HEIGHT: f64 = 640.0;
+
+/// 默认窗口在工作区放不下时按比例收缩（纯函数，单位统一为物理像素）。
+///
+/// 默认尺寸是按大屏定的（1368×889 逻辑）；小屏上等比缩进工作区，避免窗口
+/// 伸出屏幕底部、也没有任何入口能把内容拉回来。缩到比最小尺寸还小就停在
+/// 最小尺寸——屏幕比它更小时保持可用的最小窗口，不再继续压。
+pub fn fitted_window_size(
+    (width, height): (u32, u32),
+    (work_width, work_height): (u32, u32),
+    (min_width, min_height): (u32, u32),
+) -> (u32, u32) {
+    if width <= work_width && height <= work_height {
+        return (width, height);
+    }
+    let scale = (work_width as f64 / width as f64).min(work_height as f64 / height as f64);
+    let scaled_width = (width as f64 * scale).floor() as u32;
+    let scaled_height = (height as f64 * scale).floor() as u32;
+    (scaled_width.max(min_width), scaled_height.max(min_height))
+}
+
+/// 把窗口按当前显示器工作区等比收缩并重新居中。
+///
+/// 只在「回落到配置默认尺寸」的路径调用（无几何记忆 / 几何离屏失效）：
+/// 用户自己拖出来的几何照旧恢复，绝不被这条规则改写。
+pub fn fit_default_window(window: &tauri::WebviewWindow) {
+    let Ok(size) = window.inner_size() else { return; };
+    let monitor = window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .or_else(|| window.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else { return; };
+    let work = monitor.work_area();
+    let scale_factor = window.scale_factor().unwrap_or(1.0);
+    let min_width = (MIN_WINDOW_WIDTH * scale_factor).round() as u32;
+    let min_height = (MIN_WINDOW_HEIGHT * scale_factor).round() as u32;
+    let (width, height) = fitted_window_size(
+        (size.width, size.height),
+        (work.size.width, work.size.height),
+        (min_width, min_height),
+    );
+    crate::log_debug!(
+        "lightweight",
+        "默认窗口 {}x{}，工作区 {}x{}，缩放 {:.2}，目标 {}x{}",
+        size.width,
+        size.height,
+        work.size.width,
+        work.size.height,
+        scale_factor,
+        width,
+        height
+    );
+    if (width, height) == (size.width, size.height) {
+        return;
+    }
+    crate::log_info!(
+        "lightweight",
+        "默认窗口 {}x{} 超出工作区 {}x{}，等比收缩为 {}x{}",
+        size.width,
+        size.height,
+        work.size.width,
+        work.size.height,
+        width,
+        height
+    );
+    // 位置与尺寸一次设完，顺带在工作区里居中。
+    // 不能用 WebviewWindow::set_size：窗口尚未 show 时它只生效宽度、高度被忽略
+    // （实测传入 1997×1528 后读回 1997×1571，窗口顶栏仍停在屏幕外 28px）。
+    let x = work.position.x + ((work.size.width as i32 - width as i32) / 2);
+    let y = work.position.y + ((work.size.height as i32 - height as i32) / 2);
+    #[cfg(target_os = "windows")]
+    {
+        use windows::Win32::Foundation::BOOL;
+        use windows::Win32::UI::WindowsAndMessaging::MoveWindow;
+        let Ok(hwnd) = window.hwnd() else {
+            crate::log_warn!("lightweight", "收缩默认窗口失败：取窗口句柄失败");
+            return;
+        };
+        // tauri 用的 windows crate 版本与本 crate 直连的不一致，句柄要重新包一层
+        let hwnd = windows::Win32::Foundation::HWND(hwnd.0 as *mut core::ffi::c_void);
+        // SAFETY: 句柄来自本进程主窗口；坐标与尺寸都是当前显示器工作区的物理像素
+        if let Err(e) = unsafe { MoveWindow(hwnd, x, y, width as i32, height as i32, BOOL(0)) } {
+            crate::log_warn!("lightweight", "收缩默认窗口失败: {}", e);
+            return;
+        }
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = window.set_size(tauri::PhysicalSize::new(width, height));
+        let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
+    }
+    if let Ok(after) = window.inner_size() {
+        crate::log_debug!(
+            "lightweight",
+            "收缩后窗口 {0}x{1} @ ({2},{3})",
+            after.width,
+            after.height,
+            x,
+            y
+        );
+    }
+}
+
 /// 当前所有显示器矩形；取不到时为空，恢复端据此判定离屏并回退默认几何。
 pub fn available_monitor_rects(app: &tauri::AppHandle) -> Vec<MonitorRect> {
     app.available_monitors()
@@ -456,9 +563,46 @@ mod tests {
         assert_eq!(main["width"].as_u64(), Some(1368));
         assert_eq!(main["height"].as_u64(), Some(889));
         assert_eq!(main["center"].as_bool(), Some(true));
+        assert_eq!(main["minWidth"].as_f64(), Some(MIN_WINDOW_WIDTH));
+        assert_eq!(main["minHeight"].as_f64(), Some(MIN_WINDOW_HEIGHT));
         assert_eq!(
             GEOMETRY_LAYOUT_GENERATION, 3,
             "改了默认窗口尺寸就必须同时 +1 GEOMETRY_LAYOUT_GENERATION 并更新本断言，否则旧几何不会作废"
+        );
+    }
+
+    #[test]
+    fn 默认窗口_工作区放得下就原样() {
+        assert_eq!(
+            fitted_window_size((2052, 1333), (2560, 1560), (1440, 960)),
+            (2052, 1333)
+        );
+        // 恰好等于工作区也不算超出
+        assert_eq!(
+            fitted_window_size((1368, 889), (1368, 889), (960, 640)),
+            (1368, 889)
+        );
+    }
+
+    #[test]
+    fn 默认窗口_小屏等比收缩进工作区() {
+        // 1366×768 屏（去掉任务栏约 728 高）：889 的逻辑高度会伸出屏幕底部
+        let (width, height) = fitted_window_size((1368, 889), (1366, 728), (960, 640));
+        assert!(width <= 1366 && height <= 728, "必须整窗放进工作区: {width}x{height}");
+        let ratio = width as f64 / height as f64;
+        let expected = 1368.0 / 889.0;
+        assert!(
+            (ratio - expected).abs() < 0.02,
+            "收缩必须等比例（取整误差内）: {ratio} vs {expected}"
+        );
+        assert!(width >= 960 && height >= 640, "不得低于最小尺寸: {width}x{height}");
+    }
+
+    #[test]
+    fn 默认窗口_工作区比最小尺寸还小时停在最小尺寸() {
+        assert_eq!(
+            fitted_window_size((1368, 889), (800, 600), (960, 640)),
+            (960, 640)
         );
     }
 
