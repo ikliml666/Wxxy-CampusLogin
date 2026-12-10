@@ -48,6 +48,10 @@ export interface BackgroundStatus {
   a2OnCampus?: boolean | null
   loginPreparationMode?: boolean
   interval?: number
+  /** 巡检实际生效间隔（毫秒）：含成功退避与轻量化，未运行时缺省/等于设置值 */
+  effectiveInterval?: number
+  /** 实际间隔的来源：base | successBackoff | lightweight | skipped */
+  intervalReason?: string
   enabled?: boolean
 }
 

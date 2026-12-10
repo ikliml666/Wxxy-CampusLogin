@@ -19,13 +19,19 @@ use super::rsa::cas_token_header;
 use base64::Engine as _;
 use std::fmt::Write as _;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const CAS_BASE: &str = "https://wxcas.cwxu.edu.cn/lyuapServer";
 /// CAS 登录默认注册的 service（门户）；本校 WebVPN 场景实际用 [`WEBVPN_SERVICE`]。
 pub const PORTAL_SERVICE: &str = "https://my.cwxu.edu.cn/shiro-cas";
 /// WebVPN 网关在 CAS 端注册的 service（session 层 sso_ticket 换票用）。
 pub const WEBVPN_SERVICE: &str = "https://webvpn.cwxu.edu.cn/login?cas_login=true";
+
+/// 单次 CAS 请求上界：登录是用户点按后等待的操作，服务端不响应必须有限失败，
+/// 不能无限挂起（历史缺陷——builder 只设 UA/cookie，没有 timeout）。
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+/// 连接建立单独收紧（DNS/握手异常快速暴露）
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// 真实 Chrome UA（cas.js 同款）。
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
@@ -83,13 +89,23 @@ pub enum CasLoginError {
     Network(String),
 }
 
+/// 构造 CAS 客户端（超时可注入，便于离线测试超时路径）。
+fn build_client(
+    jar: Arc<RecordingJar>,
+    timeout: Duration,
+) -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .timeout(timeout)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .cookie_provider(jar)
+        .build()
+}
+
 impl CasClient {
     pub fn new() -> Result<Self, CasAuthError> {
         let jar = Arc::new(RecordingJar::new());
-        let http = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
-            .cookie_provider(jar.clone())
-            .build()?;
+        let http = build_client(jar, REQUEST_TIMEOUT)?;
         Ok(Self { http })
     }
 

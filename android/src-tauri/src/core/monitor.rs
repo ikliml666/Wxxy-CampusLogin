@@ -140,6 +140,13 @@ pub fn status_snapshot() -> serde_json::Value {
         .lock()
         .ok()
         .and_then(|guard| guard.clone());
+    // 实际生效间隔与来源：安卓端没有成功退避（间隔恒按配置），但契约与桌面
+    // 保持一致，面板可据此显示「实际在按哪个间隔跑」。
+    let desired = MONITOR.desired_interval_ms.load(Ordering::Relaxed);
+    let effective = {
+        let e = MONITOR.effective_tick_ms.load(Ordering::Relaxed);
+        if e > 0 { e } else { desired }
+    };
     let mut v = serde_json::json!({
         "isRunning": MONITOR.running.load(Ordering::Relaxed),
         "checkCount": MONITOR.check_count.load(Ordering::Relaxed),
@@ -147,6 +154,9 @@ pub fn status_snapshot() -> serde_json::Value {
         "reconnectCount": MONITOR.reconnect_count.load(Ordering::Relaxed),
         "lastResult": last.as_ref(),
         "watcherFailed": WATCHER_FAILED.load(Ordering::Relaxed),
+        "interval": desired,
+        "effectiveInterval": effective,
+        "intervalReason": "base",
     });
     campus_core_logic::status::copy_last_result_fields(&mut v, last.as_ref());
     v

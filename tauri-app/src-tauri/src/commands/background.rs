@@ -90,6 +90,11 @@ pub fn get_background_status_value(state: &AppState, _app_handle: &AppHandle, ad
     let check_count = snap.background_check_count;
     let current_ssid = snap.current_ssid.clone();
     let on_campus = snap.on_campus_network;
+    // 实际生效间隔：巡检每拍写入（含成功退避/轻量化），未跑过时回落到设置值。
+    // 面板据此显示真实节奏，用户设置值只是基准。
+    let (effective_ms, reason_code) = state.check.background_interval();
+    let effective_interval = if effective_ms > 0 { effective_ms } else { config.background_check_interval };
+    let interval_reason = crate::monitor::dynamic_interval::IntervalReason::from_code(reason_code).as_str();
 
     serde_json::json!({
         "serverAvailable": server_avail,
@@ -97,6 +102,8 @@ pub fn get_background_status_value(state: &AppState, _app_handle: &AppHandle, ad
         "checkCount": check_count,
         "isRunning": running,
         "interval": config.background_check_interval,
+        "effectiveInterval": effective_interval,
+        "intervalReason": interval_reason,
         "enabled": config.enable_background_check,
         "adapterStatuses": adapter_statuses,
         "online": any_online,

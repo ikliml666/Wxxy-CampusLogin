@@ -31,6 +31,7 @@ use super::cas::{CasClient, WEBVPN_SERVICE};
 use super::jar::RecordingJar;
 use reqwest::header::LOCATION;
 use std::sync::Arc;
+use std::time::Duration;
 use url::form_urlencoded;
 
 /// 深澜网关 ticket cookie 名（初始值与登录态同名，REPORT 三·二步骤 1/3 实测）。
@@ -43,8 +44,31 @@ pub const COOKIE_TICKET: &str = "wengine_vpn_ticketwebvpn_cwxu_edu_cn";
 /// 302 链手动跟随上限（webvpn.js 用 6 跳，这里留余量到 10，与 cas.rs sso_follow 一致）。
 const MAX_HOPS: usize = 10;
 
+/// 单次 HTTP 请求必须有上界：网关不响应时命令不能无限挂起（历史缺陷——builder
+/// 只设 UA/cookie，没有 timeout，登录/探活会一直等）。
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
+/// 连接建立单独收紧：DNS/握手异常要在数秒内暴露，不占满整个请求预算。
+pub const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
 /// 真实 Chrome UA（与 cas.rs 同款；深澜按 UA 出响应，不额外模拟）。
 const USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
+
+/// 构造手动跟随客户端（超时可注入，便于离线测试超时路径）。
+///
+/// 手动跟随用：深澜 302 链存在响应 body 中断的跳（hyper IncompleteMessage，
+/// cas.rs sso_follow 同款教训），手动跟随只要 Location 与 Set-Cookie 即可继续。
+fn build_manual_client(
+    jar: Arc<RecordingJar>,
+    timeout: Duration,
+) -> Result<reqwest::Client, reqwest::Error> {
+    reqwest::Client::builder()
+        .user_agent(USER_AGENT)
+        .timeout(timeout)
+        .connect_timeout(CONNECT_TIMEOUT)
+        .cookie_provider(jar)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+}
 
 /// WebVPN 会话：reqwest::Client + 记录型 Cookie Jar。
 ///
@@ -60,13 +84,7 @@ impl WebVpnSession {
     /// 全新空会话（无 cookie）。
     pub fn new() -> Result<Self, WebVpnError> {
         let jar = Arc::new(RecordingJar::new());
-        // 手动跟随用：深澜 302 链存在响应 body 中断的跳（hyper IncompleteMessage，
-        // cas.rs sso_follow 同款教训），手动跟随只要 Location 与 Set-Cookie 即可继续。
-        let http_manual = reqwest::Client::builder()
-            .user_agent(USER_AGENT)
-            .cookie_provider(jar.clone())
-            .redirect(reqwest::redirect::Policy::none())
-            .build()?;
+        let http_manual = build_manual_client(jar, REQUEST_TIMEOUT)?;
         Ok(Self { http_manual })
     }
 
@@ -192,6 +210,36 @@ pub fn is_login_redirect(status: u16, location: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 无响应服务端必须按时超时：builder 没有 .timeout 时该请求会一直挂起，
+    /// 连带 ensure_alive / 登录命令无限期 pending。
+    #[tokio::test]
+    async fn 手动客户端对无响应服务端按时超时() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("绑定本地端口失败");
+        let addr = listener.local_addr().expect("取本地地址失败");
+        std::thread::spawn(move || {
+            if let Ok((_sock, _)) = listener.accept() {
+                std::thread::sleep(std::time::Duration::from_secs(5));
+            }
+        });
+        let client = build_manual_client(Arc::new(RecordingJar::new()), Duration::from_millis(200))
+            .expect("客户端构造失败");
+        let started = std::time::Instant::now();
+        // 外层兜底：若客户端丢了 .timeout，这里 5s 内必然超时 → 断言失败（回归可被
+        // 捕获），而不是让测试永久挂起把 CI 卡死。
+        let outcome = tokio::time::timeout(
+            std::time::Duration::from_secs(5),
+            client.get(format!("http://{addr}/")).send(),
+        )
+        .await
+        .expect("请求必须有时限，不能永久挂起");
+        let err = outcome.expect_err("无响应服务端不应成功");
+        assert!(err.is_timeout(), "应命中请求超时: {err}");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(3),
+            "超时后不得继续等待"
+        );
+    }
 
     #[test]
     fn ticket_cookie_name_matches_recon() {

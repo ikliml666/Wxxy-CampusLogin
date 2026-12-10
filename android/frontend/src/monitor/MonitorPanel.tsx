@@ -57,6 +57,17 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
   // 使 App 外壳不再因任意 config 字段变化而级联重渲染
   const config = useConfigStore(useShallow((s) => s.config))
   const intervalSec = useMemo(() => (config.backgroundCheckInterval || 60000) / 1000, [config.backgroundCheckInterval])
+  // 实际生效间隔：与桌面同一契约（安卓端恒等于设置值，差异时才显示，避免噪音）
+  const effectiveIntervalSec = useMemo(() => {
+    const ms = bgStatus.effectiveInterval ?? config.backgroundCheckInterval
+    return ms ? Math.round(ms / 100) / 10 : intervalSec
+  }, [bgStatus.effectiveInterval, config.backgroundCheckInterval, intervalSec])
+  // 安卓后端把间隔夹到 5s 下限，比较基准必须同口径
+  const configuredIntervalMs = Math.max(5000, config.backgroundCheckInterval || 60000)
+  const intervalAdjusted = bgStatus.isRunning
+    && typeof bgStatus.effectiveInterval === 'number'
+    && bgStatus.effectiveInterval !== configuredIntervalMs
+  const intervalReason = bgStatus.intervalReason ?? 'base'
   // 数字输入本地草稿：blur/Enter 时 clamp 提交，避免 clamp 后的值回灌输入框
   // 导致用户无法输入（清空瞬回 10/60、120 变 1020）（历史缺陷 P1-F6）。
   const [intervalDraft, setIntervalDraft] = useState<string | null>(null)
@@ -148,6 +159,14 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                 </Button>
               </div>
             </div>
+            {intervalAdjusted && (
+              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                <Clock className="h-3 w-3 shrink-0" />
+                <span>{t('monitor.effectiveInterval', { seconds: effectiveIntervalSec })}</span>
+                <span className="opacity-60">·</span>
+                <span>{t(`monitor.intervalReason.${intervalReason}`)}</span>
+              </div>
+            )}
             {/* watcher 降级提示：后端监控循环崩溃后仅前台服务的通知还在跑，
                 不提示用户会以为检测照常（status_value.watcherFailed，重启后端复位） */}
             {bgStatus.watcherFailed === true && (

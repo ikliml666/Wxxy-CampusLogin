@@ -122,6 +122,10 @@ impl ScheduledFired {
 /// `restore_silent_pass` 由 `monitor/outbound_night` 跨模块写、没有单一所有者。
 /// 迁入后每个 `AppState::new()` 自带一份，测试直接构造实例即可隔离，不需要全局
 /// reset 或串行锁；跨模块只能经语义方法写入，不暴露可直写的原子量。
+/// 打包布局：低 48 位存毫秒（上限约 8925 年，远超 1 小时配置上限），高 16 位存来源码
+const BACKGROUND_INTERVAL_MS_MASK: u64 = (1 << 48) - 1;
+const BACKGROUND_INTERVAL_REASON_SHIFT: u32 = 48;
+
 pub struct CheckSession {
     /// 夜间出站还原后「静默期内持续放行」标记（还原成功时 arm，离开静默期清除）
     restore_silent_pass: AtomicBool,
@@ -129,6 +133,9 @@ pub struct CheckSession {
     silent_exit_pending: AtomicBool,
     /// IP 冲突自动修复的当日闸：存 `num_days_from_ce`，`i32::MIN` = 从未修过
     conflict_fix_day: AtomicI32,
+    /// 巡检下一拍实际生效间隔 + 来源码打包（低 48 位毫秒、高 16 位来源）。
+    /// 打成一个原子量，避免读数时撞上「新毫秒 + 旧来源」的撕裂窗口。
+    background_interval_packed: AtomicU64,
 }
 
 impl Default for CheckSession {
@@ -143,7 +150,27 @@ impl CheckSession {
             restore_silent_pass: AtomicBool::new(false),
             silent_exit_pending: AtomicBool::new(false),
             conflict_fix_day: AtomicI32::new(i32::MIN),
+            background_interval_packed: AtomicU64::new(0),
         }
+    }
+
+    /// 记录巡检下一拍实际生效间隔与来源码。
+    ///
+    /// 面板必须能看到「实际在按哪个间隔跑」——用户设置值只代表基准，成功退避与
+    /// 轻量化都会改变真实节奏，只显示设置值会让差异无法解释。
+    pub fn set_background_interval(&self, ms: u64, reason_code: u8) {
+        let packed = (ms & BACKGROUND_INTERVAL_MS_MASK)
+            | ((reason_code as u64 & 0xFF) << BACKGROUND_INTERVAL_REASON_SHIFT);
+        self.background_interval_packed.store(packed, Ordering::Release);
+    }
+
+    /// 读取巡检实际生效间隔（毫秒）与来源码；未计算过时 ms 为 0
+    pub fn background_interval(&self) -> (u64, u8) {
+        let packed = self.background_interval_packed.load(Ordering::Acquire);
+        (
+            packed & BACKGROUND_INTERVAL_MS_MASK,
+            ((packed >> BACKGROUND_INTERVAL_REASON_SHIFT) & 0xFF) as u8,
+        )
     }
 
     pub fn restore_silent_pass(&self) -> bool {

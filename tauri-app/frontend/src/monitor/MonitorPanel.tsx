@@ -87,6 +87,19 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
   // 使 App 外壳不再因任意 config 字段变化而级联重渲染
   const config = useConfigStore(useShallow((s) => s.config))
   const intervalSec = useMemo(() => (config.backgroundCheckInterval || 60000) / 1000, [config.backgroundCheckInterval])
+  // 实际生效间隔：成功退避与轻量化都会改变真实节奏，面板必须如实显示。
+  // 只显示设置值时，用户设 60s、实际在跑 120s/300s 完全无从解释（历史缺陷）。
+  const effectiveIntervalSec = useMemo(() => {
+    const ms = bgStatus.effectiveInterval ?? config.backgroundCheckInterval
+    return ms ? Math.round(ms / 100) / 10 : intervalSec
+  }, [bgStatus.effectiveInterval, config.backgroundCheckInterval, intervalSec])
+  // 后端会把间隔夹到 [10s, 1h]，比较基准必须同口径；否则用户填 5s 时会显示
+  // 「实际 10 秒 · 按设置间隔」这种自相矛盾的组合
+  const configuredIntervalMs = Math.max(10000, config.backgroundCheckInterval || 60000)
+  const intervalAdjusted = bgStatus.isRunning
+    && typeof bgStatus.effectiveInterval === 'number'
+    && bgStatus.effectiveInterval !== configuredIntervalMs
+  const intervalReason = bgStatus.intervalReason ?? 'base'
   // 数字输入本地草稿：blur/Enter 时 clamp 提交，避免 clamp 后的值回灌输入框
   // 导致用户无法输入（清空瞬回 10/60、120 变 1020）（历史缺陷 P1-F6）。
   const [intervalDraft, setIntervalDraft] = useState<string | null>(null)
@@ -184,6 +197,14 @@ export const MonitorPanel = memo(function MonitorPanel({ onUpdateConfig, onToggl
                   </Button>
                 </div>
               </div>
+              {intervalAdjusted && (
+                <div className="basis-full flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                  <Clock className="h-3 w-3 shrink-0" />
+                  <span>{t('monitor.effectiveInterval', { seconds: effectiveIntervalSec })}</span>
+                  <span className="opacity-60">·</span>
+                  <span>{t(`monitor.intervalReason.${intervalReason}`)}</span>
+                </div>
+              )}
             </div>
           </CardContent>
         </AnimatedCard>
