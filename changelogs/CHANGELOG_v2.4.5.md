@@ -1,3 +1,41 @@
+### 检测间隔改为「成功才省电、失败立即重试」+ 面板显示实际生效间隔；补 WebVPN/CAS 请求超时与安卓旁路代理鉴权（2026-12-10，分支 feat/monitor-interval-hardening）
+
+**为什么**：用户实测「检测间隔设 60s，实际却是 120s」。根因是 `monitor/dynamic_interval.rs` 把**失败**当作退避对象：未登录从基础间隔起 ×2 指数退避，设置值只是起点；同时面板只显示设置值，真实节奏完全不可见。方向本身是反的——失败意味着刚刚掉线，正是最需要尽快确认恢复的时刻；要省电应该省在「一直很健康」上。
+
+同一批还有两类「设置值不生效」：已登录被强制 60s（用户设更大值无效）、轻量化把未登录基准抬到 300s——前者被本次重设计一并取消，后者作为显式省电模式保留但会标注来源。另外两侧长期缺上界：
+
+- `vpn/session.rs` 与 `vpn/cas.rs` 的 `reqwest::Client::builder()` 只设 UA/cookie，没有 `.timeout`：网关/CAS 不回包时登录与探活命令会一直挂起。
+- 安卓旁路代理（127.0.0.1 随机端口）无任何鉴权、读请求头无超时、转发无总量上限：本机任意进程都能借道物理网卡出网，慢连接可长期占任务。
+
+**改动**：
+
+- **间隔状态机重写**（`tauri-app/src-tauri/src/monitor/dynamic_interval.rs`）：空转周期 = 用户设置值；只有**连续成功**才拉长（第 4 拍起 ×2，封顶 5 分钟，`SUCCESS_BACKOFF_AFTER=3`/`BACKOFF_CAP_MS=300_000`），任何失败（未在线、门户不可达）立即回到基准且不累计，`Skipped` 沿用上一拍；基准间隔变化（用户改设置或轻量化进/出）时清零成功拍数，避免把用户调小的间隔按旧倍数继续拉长。新增 `IntervalReason`（base/successBackoff/skipped/lightweight）与 code 往返。删除 `ONLINE_INTERVAL_MS`/`FAST_INTERVAL_MS` 的强制覆盖。
+- **状态透出**：`infra/state/mod.rs` 的 `CheckSession` 增 `set_background_interval`/`background_interval`；`monitor/background_task.rs` 每拍写入实际毫秒与来源并打日志；`commands/background.rs` 的 status 增 `effectiveInterval`/`intervalReason`。
+- **双端面板**：桌面与安卓 `MonitorPanel` 在「实际 ≠ 设置」时显示「实际间隔 X 秒 · 原因」，i18n 中英各 4 条；安卓 Rust `core/monitor.rs::status_snapshot` 同步 `interval`/`effectiveInterval`/`intervalReason`（安卓无成功退避，恒 `base`，契约为双端对齐）。
+- **请求超时**：`vpn/session.rs`、`vpn/cas.rs` 各加 `.timeout(15s)` + `.connect_timeout(5s)`，构造抽成 `build_manual_client`/`build_client` 以便注入超时；新增「无响应服务端按时超时」用例（外层 5s 兜底，回归时测试变红而不是挂死）。
+- **旁路代理加固**（`tauri-app/src-tauri/src/network/bound_socket.rs`）：监听路由改 `BypassRoute{addr, token}`，32 字节随机数 hex token（随机源不可用则拒绝启动代理），`proxy_one` 校验 `Proxy-Authorization: Basic portal:<token>`（失败回 407）、转发前剔除该头（不泄给上游）、读头 1s / 上游连接 10s / 转发 120s 超时、响应上限 16MB；`network/client.rs` 的旁路 `Proxy` 带 `.basic_auth("portal", token)`。
+
+**独立评审后的修复（同分支追加）**：
+
+- **改基准时连上一拍节奏一起作废**：原先只清零成功拍数、保留 `last`，若改设置后的第一拍恰好是 `Skipped`（抢锁失败 / 取适配器失败 / 出站切换态），会沿用旧基准算出的退避值——用户把 60s 改成 30s，实际仍按 240s 跑。改为基准变化时同时清 `last`，并补「退避中改基准后跳过不沿用旧间隔」用例。
+- **静默期裁剪同步标注来源**：裁剪把下一拍提前到静默期结束时，来源一并标为 `Skipped`，否则面板会出现「网络稳定已自动延长 · 实际 1 秒」的自相矛盾组合；i18n 文案从「静默期跳过」改为「本拍跳过，沿用上一拍」（两端中英各一处）。
+- **状态打包成单原子**：实际间隔与来源从两个原子改成一个 `AtomicU64`（低 48 位毫秒 + 高 16 位来源），消除「新毫秒 + 旧来源」的撕裂窗口。
+- **前端比较基准按后端 clamp 口径对齐**（桌面 10s / 安卓 5s）：避免用户填 `5` 时显示「实际 10 秒 · 按设置间隔」的矛盾组合。
+- 代理补「重复 `Proxy-Authorization` 头只认首个」用例。
+
+**验证**：
+
+- 桌面 `cargo test --lib`：**765 passed / 0 failed / 7 ignored**（本次新增 15 例：间隔状态机 11、请求超时 1、代理鉴权/过滤 3）。
+- 先红后绿：把 `build_manual_client` 的超时临时改成 30s，`手动客户端对无响应服务端按时超时` 以 5.00s FAILED（panic「请求必须有时限，不能永久挂起」）；恢复 200ms 后 0.21s ok。
+- 状态机用例覆盖：连续失败 10 拍恒为设置值（60s 就是 60s）、成功 3 拍后 120/240/300 封顶、一次失败立即回 base 并清空成功拍数、门户不可达与未在线同属失败、Skipped 沿用且不计成功、用户基准大于封顶不被压缩、从 300s 改回 60s 立即按 60s 走。
+- 代理用例：鉴权头名大小写不敏感、错误/缺失 token 拒绝、转发头剔除 `Proxy-Authorization` 且保留 `Host`/`User-Agent`。
+- 桌面前端 `npx vitest run`：**27 files / 190 passed**（新增 `MonitorPanel.effectiveInterval.test.tsx` 4 例；先红后绿——把显示块关掉后 2 failed，恢复后 4 passed）。
+- 双端前端 `npx tsc --noEmit --incremental` 均 exit 0。
+- 安卓端未加同构渲染用例：`android/frontend` 未安装 `@testing-library/react`（测试基建与桌面不同），功能代码仍双端同步。
+- 安卓 `cargo check --target aarch64-linux-android --all-targets` 通过（仅既有 dead_code 警告）。
+
+**未验证**：安卓真机上的旁路代理鉴权链路（需真机 VPN 接管理场景）、面板新文案的实机视觉。
+
 ### 前端按 Apple HIG 收敛设计令牌、字号与交互反馈（双端）（2026-12-08，分支 feat/apple-hig-refine）
 
 **为什么**：用户要求"使用苹果设计规范对整个项目前端进行优化"。按 HIG 的五个视角（可达性 / 平台约定 / 视觉工艺 / 交互 / 文案）逐项实测后，最实质的缺陷集中在可达性，且全部可以量化：

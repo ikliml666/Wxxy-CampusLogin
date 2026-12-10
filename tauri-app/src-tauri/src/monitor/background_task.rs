@@ -3,7 +3,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use crate::infra::state::{AppState, CommandResult};
 use super::background_check::run_background_check;
-use super::dynamic_interval::CheckOutcome;
+use super::dynamic_interval::{CheckOutcome, IntervalReason};
 
 fn interval_base_ms(outcome: CheckOutcome, base_ms: u64, lightweight: bool) -> u64 {
     if outcome == CheckOutcome::NotOnline {
@@ -34,37 +34,56 @@ pub fn start_background_check_inner(app_handle: &AppHandle, state: &AppState) ->
                 return;
             }
 
-            // 动态检测间隔（dynamic_interval.rs）：未登录按配置基础间隔 ×2 逐步
-            // 退避（封顶 5 分钟）；已登录 1 分钟；已登录但门户不可达 1 分钟快排查。
-            // 配置基础间隔每轮重读，设置面板修改即时生效。
+            // 动态检测间隔（dynamic_interval.rs）：用户设置就是基准，失败立即按基准重试
+            // （不翻倍）；只有连续成功才逐步拉长省电。配置每轮重读，面板修改即时生效。
             let mut dyn_interval = super::dynamic_interval::DynamicInterval::default();
             let mut last_outcome = run_background_check(&app_h, cancel_token.clone()).await;
 
             loop {
-                let interval_ms = {
+                let (interval_ms, reason) = {
                     let s = app_h.state::<AppState>();
                     let cfg = s.config.load();
                     let base_ms = cfg.background_check_interval.max(10000);
-                    // 轻量化下限 300s 只作用于退避基础值：快排查（1 分钟）与已登录档
-                    // 不被抬回 5 分钟，保证"门户不可达快排查"在轻量化下依然有效
-                    let base_eff = interval_base_ms(
-                        last_outcome,
-                        base_ms,
-                        crate::app::lightweight::is_lightweight_active(),
-                    );
-                    dyn_interval.next_ms(last_outcome, base_eff)
+                    let lightweight = crate::app::lightweight::is_lightweight_active();
+                    // 轻量化下限 300s 只作用于失败档基础值：窗口关闭省电时不空转重试，
+                    // 但在线健康拍仍按用户设置走（省电不应牺牲掉线发现能力）
+                    let base_eff = interval_base_ms(last_outcome, base_ms, lightweight);
+                    let lightweight_raised = base_eff != base_ms;
+                    let (ms, reason) = dyn_interval.next(last_outcome, base_eff);
+                    let reason = if lightweight_raised {
+                        IntervalReason::Lightweight
+                    } else {
+                        reason
+                    };
+                    (ms, reason)
                 };
                 // 静默期（暂停时段）内把下一拍提前到静默期结束时刻：静默期内巡检整轮
                 // 跳过，退避可能已拉到上限，不裁剪就要多等一个周期才补上状态刷新拍。
-                let interval_ms = {
+                let (interval_ms, reason) = {
                     let s = app_h.state::<AppState>();
                     let cfg = s.config.load();
                     let (now_weekday, now_min) = crate::infra::local_now_weekday_minutes();
                     match super::background_check::silent_remaining_ms(&cfg, now_weekday, now_min) {
-                        Some(remaining) => interval_ms.min(remaining.max(1_000)).max(1_000),
-                        None => interval_ms,
+                        // 静默期把下一拍提前到时段结束：实际节奏由时段决定，来源如实标注，
+                        // 否则面板会出现「已自动延长 · 实际 1 秒」这种自相矛盾的组合
+                        Some(remaining) => (
+                            interval_ms.min(remaining.max(1_000)).max(1_000),
+                            IntervalReason::Skipped,
+                        ),
+                        None => (interval_ms, reason),
                     }
                 };
+                // 状态对外如实暴露「实际在按哪个间隔跑、为什么」，面板据此显示，
+                // 避免用户设置 60s、实际却被退避成 120s 却无从得知
+                app_h.state::<AppState>()
+                    .check
+                    .set_background_interval(interval_ms, reason.code());
+                crate::log_debug!(
+                    "background",
+                    "下一拍间隔 {}ms（来源 {}）",
+                    interval_ms,
+                    reason.as_str()
+                );
                 let mut interval_timer = tokio::time::interval(Duration::from_millis(interval_ms));
                 interval_timer.tick().await;
                 tokio::select! {
@@ -218,7 +237,7 @@ mod tests {
     use super::{interval_base_ms, post_restore_wait_should_continue, CheckOutcome};
 
     #[test]
-    fn 轻量化只抬离线退避_不拖慢在线与快排查() {
+    fn 轻量化只抬未在线的基准_在线与门户不可达仍按用户设置() {
         assert_eq!(interval_base_ms(CheckOutcome::NotOnline, 60_000, true), 300_000);
         assert_eq!(interval_base_ms(CheckOutcome::Online, 60_000, true), 60_000);
         assert_eq!(interval_base_ms(CheckOutcome::OnlineButPortalUnreachable, 60_000, true), 60_000);

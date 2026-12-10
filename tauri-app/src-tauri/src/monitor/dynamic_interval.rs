@@ -1,21 +1,27 @@
-//! 动态检测间隔状态机（2026-10-25）：后台巡检间隔不再固定为配置值，而是随
-//! 登录状态自适应——未登录失败逐步退避、已登录拉长、已登录但门户不可达快速排查。
+//! 动态检测间隔（2026-12-10 按第一性原理重设计）。
 //!
-//! 三档语义（用户需求）：
-//! - 未登录：从配置基础间隔起 ×2 逐步退避，封顶 [`BACKOFF_CAP_MS`]（5 分钟）；
-//! - 已登录（门户可达）：间隔固定 [`ONLINE_INTERVAL_MS`]（1 分钟），优先于更长的用户基础配置与轻量化长间隔；
-//! - 已登录但无法访问门户（http://10.1.99.100/）：间隔降为 [`FAST_INTERVAL_MS`]
-//!   （1 分钟）快速排查，并由巡检联动一次网络质量检测（是否连上互联网）。
+//! 语义只有一条：**用户设置的间隔就是空转时的检测周期**。系统只在一种情况下偏离它——
+//! 网络连续多拍健康（成功），把间隔逐步拉长以省电；一旦任何一次检测失败，立即回到
+//! 用户设置值。失败意味着刚刚掉线，正是最需要尽快确认恢复的时刻，绝不能在失败时
+//! 翻倍（旧实现「未登录从基础间隔起 ×2 退避」正是用户设置 60s、实际却跑 120s 的来源）。
 //!
-//! 另：MAC 重置检测（门户不可达触发）只在每日 [`PORTAL_RESET_START_MINUTES`]
+//! 三档行为的来源：
+//! - 成功（在线且门户可达）：连续 [SUCCESS_BACKOFF_AFTER] 拍后开始拉长，封顶
+//!   [BACKOFF_CAP_MS]；用户设置本身更大时以用户设置为准（不压缩）。
+//! - 失败（未在线 / 已登录但门户不可达）：立即回到基础间隔，不累计、不翻倍。
+//! - 跳过（静默期、退出中、抢锁失败等未产生有效结论）：沿用上一拍节奏，不计入成功
+//!   拍数，也不复位。
+//!
+//! 轻量化（窗口关闭省电）对基础间隔的抬升由调用方在传入前完成
+//! （见 app::lightweight::effective_background_interval_ms），本模块只做纯决策。
+//!
+//! 另：MAC 重置检测（门户不可达触发）只在每日 [PORTAL_RESET_START_MINUTES]
 //! （08:30）之后启用——可登录时段之前门户拒绝属预期，不应累计触发换 MAC。
 
-/// 未登录退避封顶：5 分钟
+/// 连续成功多少拍之后才开始拉长间隔（留出抖动余量，避免刚恢复就退避）
+pub const SUCCESS_BACKOFF_AFTER: u32 = 3;
+/// 成功退避上限：5 分钟
 pub const BACKOFF_CAP_MS: u64 = 300_000;
-/// 已登录检测间隔：1 分钟，掉线最迟在下一拍进入恢复流程
-pub const ONLINE_INTERVAL_MS: u64 = 60_000;
-/// 已登录但门户不可达的快速排查间隔：1 分钟
-pub const FAST_INTERVAL_MS: u64 = 60_000;
 /// MAC 重置检测启用时间：每日 08:30 之后（8*60+30=510 分钟）
 pub const PORTAL_RESET_START_MINUTES: u16 = 8 * 60 + 30;
 
@@ -31,59 +37,125 @@ pub enum CheckOutcome {
     NotOnline,
     /// 在线且门户可达：健康状态
     Online,
-    /// 此前在线但本轮门户不可达：疑似"已登录但门户异常"，进入快速排查
+    /// 此前在线但本轮门户不可达：疑似「已登录但门户异常」
     OnlineButPortalUnreachable,
-    /// 本轮未执行有效检测（退出中/抢锁失败/取适配器失败/出站切换态等早退）：
-    /// 保持上一拍节奏，既不累计退避也不复位状态
+    /// 本轮未执行有效检测（退出中/抢锁失败/取适配器失败/出站切换态/静默期等早退）：
+    /// 保持上一拍节奏，既不累计成功拍数也不复位
     Skipped,
 }
 
-/// 检测间隔退避状态：跟踪连续未在线轮数
-#[derive(Debug, Default)]
-pub struct DynamicInterval {
-    offline_streak: u32,
-    /// 上一拍计算出的间隔，Skipped 时沿用
-    last_ms: Option<u64>,
+/// 下一拍间隔的来源，供状态展示（面板要能告诉用户「实际在按哪个间隔跑、为什么」）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IntervalReason {
+    /// 用户设置值（含失败回到基准）
+    Base,
+    /// 连续成功后的省电拉长
+    SuccessBackoff,
+    /// 本拍无有效结论，沿用上一拍
+    Skipped,
+    /// 轻量化（窗口关闭省电）把失败档基础间隔抬到下限
+    Lightweight,
 }
 
-impl DynamicInterval {
-    /// 根据本轮结局与配置基础间隔，给出下一拍间隔（毫秒）。
-    /// 状态转换（登录成功 / 门户恢复）自动复位退避计数。
-    pub fn next_ms(&mut self, outcome: CheckOutcome, base_ms: u64) -> u64 {
-        let ms = match outcome {
-            CheckOutcome::OnlineButPortalUnreachable => {
-                self.offline_streak = 0;
-                FAST_INTERVAL_MS
-            }
-            CheckOutcome::Online => {
-                self.offline_streak = 0;
-                ONLINE_INTERVAL_MS
-            }
-            CheckOutcome::NotOnline => {
-                self.offline_streak = self.offline_streak.saturating_add(1);
-                backoff_ms(base_ms, self.offline_streak)
-            }
-            CheckOutcome::Skipped => self.last_ms.unwrap_or(base_ms),
-        };
-        if outcome != CheckOutcome::Skipped {
-            self.last_ms = Some(ms);
+impl IntervalReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            IntervalReason::Base => "base",
+            IntervalReason::SuccessBackoff => "successBackoff",
+            IntervalReason::Skipped => "skipped",
+            IntervalReason::Lightweight => "lightweight",
         }
-        ms
+    }
+
+    /// 紧凑存储码（跨线程状态用，避免 infra 层依赖 monitor 类型）
+    pub fn code(self) -> u8 {
+        match self {
+            IntervalReason::Base => 0,
+            IntervalReason::SuccessBackoff => 1,
+            IntervalReason::Skipped => 2,
+            IntervalReason::Lightweight => 3,
+        }
+    }
+
+    pub fn from_code(code: u8) -> Self {
+        match code {
+            1 => IntervalReason::SuccessBackoff,
+            2 => IntervalReason::Skipped,
+            3 => IntervalReason::Lightweight,
+            _ => IntervalReason::Base,
+        }
     }
 }
 
-/// 未登录退避：基础间隔 ×2^(streak-1)，封顶 [`BACKOFF_CAP_MS`]；
-/// 用户配置的基础间隔大于封顶时尊重用户值（不缩短）。
-pub fn backoff_ms(base_ms: u64, streak: u32) -> u64 {
+/// 检测间隔状态机：只跟踪连续成功拍数
+#[derive(Debug, Default)]
+pub struct DynamicInterval {
+    success_streak: u32,
+    /// 上一拍计算出的间隔与来源，Skipped 时沿用
+    last: Option<(u64, IntervalReason)>,
+    /// 上一拍使用的基准间隔：用户改设置（或轻量化进/出）后基准变化，
+    /// 成功拍数必须随之清零，否则把用户调小的间隔又按旧倍数拉长
+    last_base: Option<u64>,
+}
+
+impl DynamicInterval {
+    /// 根据本轮结局与基础间隔，给出下一拍间隔（毫秒）与来源。
+    pub fn next(&mut self, outcome: CheckOutcome, base_ms: u64) -> (u64, IntervalReason) {
+        // 基准变化（改设置 / 轻量化切换）→ 重新从"刚稳定"开始计拍
+        if self.last_base != Some(base_ms) {
+            self.success_streak = 0;
+            // 旧节奏（含按旧基准算出的间隔）整体作废：否则改设置后的第一拍若是
+            // Skipped，会沿用旧基准的退避值（用户设 30s，实际仍按 240s 跑）
+            self.last = None;
+            self.last_base = Some(base_ms);
+        }
+        let result = match outcome {
+            CheckOutcome::Online => {
+                self.success_streak = self.success_streak.saturating_add(1);
+                if self.success_streak > SUCCESS_BACKOFF_AFTER {
+                    (
+                        backoff_ms(base_ms, self.success_streak - SUCCESS_BACKOFF_AFTER),
+                        IntervalReason::SuccessBackoff,
+                    )
+                } else {
+                    (base_ms, IntervalReason::Base)
+                }
+            }
+            // 失败立即回基准：不因连续失败而拉长
+            CheckOutcome::NotOnline | CheckOutcome::OnlineButPortalUnreachable => {
+                self.success_streak = 0;
+                (base_ms, IntervalReason::Base)
+            }
+            CheckOutcome::Skipped => self
+                .last
+                .unwrap_or((base_ms, IntervalReason::Base)),
+        };
+        if outcome != CheckOutcome::Skipped {
+            self.last = Some(result);
+        }
+        result
+    }
+
+    /// 连续成功拍数（供测试与排障）
+    pub fn success_streak(&self) -> u32 {
+        self.success_streak
+    }
+}
+
+/// 成功退避：base × 2^steps，封顶 max(base, BACKOFF_CAP_MS)。
+///
+/// 用户设置的基础间隔本身大于封顶时以用户设置为准（不因「封顶」反而缩短）。
+pub fn backoff_ms(base_ms: u64, steps: u32) -> u64 {
     let base = base_ms.max(10_000);
+    let cap = BACKOFF_CAP_MS.max(base);
     let mut ms = base;
-    for _ in 1..streak {
-        if ms >= BACKOFF_CAP_MS {
+    for _ in 0..steps {
+        if ms >= cap {
             break;
         }
         ms = ms.saturating_mul(2);
     }
-    ms.min(BACKOFF_CAP_MS).max(base)
+    ms.min(cap).max(base)
 }
 
 #[cfg(test)]
@@ -91,49 +163,116 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 未登录按2的幂退避封顶5分钟() {
-        assert_eq!(backoff_ms(15_000, 1), 15_000);
-        assert_eq!(backoff_ms(15_000, 2), 30_000);
-        assert_eq!(backoff_ms(15_000, 3), 60_000);
-        assert_eq!(backoff_ms(15_000, 5), 240_000);
-        assert_eq!(backoff_ms(15_000, 6), 300_000);
-        assert_eq!(backoff_ms(15_000, 100), 300_000);
-    }
-
-    #[test]
-    fn 用户基础间隔大于封顶时不缩短() {
-        assert_eq!(backoff_ms(600_000, 10), 600_000);
-    }
-
-    #[test]
-    fn 已登录间隔1分钟且复位退避() {
+    fn 失败不翻倍_设置60s就按60s跑() {
         let mut d = DynamicInterval::default();
-        for _ in 0..8 {
-            d.next_ms(CheckOutcome::NotOnline, 15_000);
+        for _ in 0..10 {
+            assert_eq!(
+                d.next(CheckOutcome::NotOnline, 60_000),
+                (60_000, IntervalReason::Base),
+                "连续失败必须保持用户设置值"
+            );
         }
-        assert_eq!(d.next_ms(CheckOutcome::Online, 15_000), ONLINE_INTERVAL_MS);
-        // 登录后退避复位：再次掉线从基础间隔重新爬坡
-        assert_eq!(d.next_ms(CheckOutcome::NotOnline, 15_000), 15_000);
-        assert_eq!(d.next_ms(CheckOutcome::NotOnline, 15_000), 30_000);
     }
 
     #[test]
-    fn 已登录但门户不可达降为1分钟() {
+    fn 成功三拍后才开始拉长且封顶5分钟() {
         let mut d = DynamicInterval::default();
-        d.next_ms(CheckOutcome::Online, 15_000);
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (60_000, IntervalReason::Base));
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (60_000, IntervalReason::Base));
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (60_000, IntervalReason::Base));
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (120_000, IntervalReason::SuccessBackoff));
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (240_000, IntervalReason::SuccessBackoff));
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (300_000, IntervalReason::SuccessBackoff));
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (300_000, IntervalReason::SuccessBackoff));
+    }
+
+    #[test]
+    fn 一次失败立即回到用户设置值() {
+        let mut d = DynamicInterval::default();
+        for _ in 0..6 {
+            d.next(CheckOutcome::Online, 60_000);
+        }
+        assert_eq!(d.success_streak(), 6);
+        assert_eq!(d.next(CheckOutcome::NotOnline, 60_000), (60_000, IntervalReason::Base));
+        assert_eq!(d.success_streak(), 0, "失败必须清空成功拍数");
+        // 恢复后重新从基础间隔爬坡
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (60_000, IntervalReason::Base));
+    }
+
+    #[test]
+    fn 门户不可达与未在线同属失败不拉长() {
+        let mut d = DynamicInterval::default();
+        for _ in 0..5 {
+            d.next(CheckOutcome::Online, 60_000);
+        }
         assert_eq!(
-            d.next_ms(CheckOutcome::OnlineButPortalUnreachable, 15_000),
-            FAST_INTERVAL_MS
+            d.next(CheckOutcome::OnlineButPortalUnreachable, 60_000),
+            (60_000, IntervalReason::Base)
         );
-        // 门户恢复（在线且可达）回到 1 分钟
-        assert_eq!(d.next_ms(CheckOutcome::Online, 15_000), ONLINE_INTERVAL_MS);
     }
 
     #[test]
-    fn 在线巡检最迟60秒发现掉线() {
+    fn 跳过沿用上一拍且不计入成功拍数() {
         let mut d = DynamicInterval::default();
-        assert_eq!(d.next_ms(CheckOutcome::Online, 15_000), 60_000);
-        assert_eq!(d.next_ms(CheckOutcome::Online, 600_000), 60_000, "较大的基础配置不得拖慢在线巡检");
+        // 无历史时跳过按基准
+        assert_eq!(d.next(CheckOutcome::Skipped, 60_000), (60_000, IntervalReason::Base));
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (60_000, IntervalReason::Base));
+        // 跳过时原样沿用上一拍，且成功拍数既不计入也不清零
+        assert_eq!(d.next(CheckOutcome::Skipped, 60_000), (60_000, IntervalReason::Base));
+        assert_eq!(d.success_streak(), 1);
+        assert_eq!(d.next(CheckOutcome::Skipped, 60_000), (60_000, IntervalReason::Base));
+        assert_eq!(d.success_streak(), 1);
+    }
+
+    #[test]
+    fn 用户改小间隔后不会按旧倍数继续拉长() {
+        let mut d = DynamicInterval::default();
+        // 以 300s 稳定 6 拍（已封顶 300s）
+        for _ in 0..6 {
+            let _ = d.next(CheckOutcome::Online, 300_000);
+        }
+        assert_eq!(d.success_streak(), 6);
+        // 用户把设置改到 60s：必须立刻回到 60s，而不是按旧成功拍数×4
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (60_000, IntervalReason::Base));
+        assert_eq!(d.next(CheckOutcome::Online, 60_000), (60_000, IntervalReason::Base));
+    }
+
+    #[test]
+    fn 退避中改基准后跳过不沿用旧间隔() {
+        let mut d = DynamicInterval::default();
+        for _ in 0..5 {
+            let _ = d.next(CheckOutcome::Online, 60_000);
+        }
+        // 改基准后的第一拍是 Skipped（抢锁失败/取适配器失败等）：必须回落到新基准，
+        // 不能沿用旧基准算出的 240s
+        assert_eq!(
+            d.next(CheckOutcome::Skipped, 30_000),
+            (30_000, IntervalReason::Base)
+        );
+    }
+
+    #[test]
+    fn 用户基础间隔大于封顶时不被压缩() {
+        assert_eq!(backoff_ms(600_000, 0), 600_000);
+        assert_eq!(backoff_ms(600_000, 5), 600_000);
+    }
+
+    #[test]
+    fn 退避下限10秒防误配() {
+        assert_eq!(backoff_ms(1_000, 0), 10_000);
+        assert_eq!(backoff_ms(0, 3), 80_000);
+    }
+
+    #[test]
+    fn 来源码可往返() {
+        for r in [
+            IntervalReason::Base,
+            IntervalReason::SuccessBackoff,
+            IntervalReason::Skipped,
+            IntervalReason::Lightweight,
+        ] {
+            assert_eq!(IntervalReason::from_code(r.code()), r);
+        }
     }
 
     #[test]
@@ -142,28 +281,5 @@ mod tests {
         assert!(portal_reset_window_open(510)); // 08:30
         assert!(portal_reset_window_open(23 * 60 + 59));
         assert!(!portal_reset_window_open(0)); // 凌晨
-    }
-}
-
-#[cfg(test)]
-mod skipped_tests {
-    use super::*;
-
-    #[test]
-    fn skipped沿用上一拍且不累计退避() {
-        let mut d = DynamicInterval::default();
-        assert_eq!(d.next_ms(CheckOutcome::Skipped, 15_000), 15_000); // 无历史用 base
-        d.next_ms(CheckOutcome::NotOnline, 15_000);
-        let after_skip = d.next_ms(CheckOutcome::Skipped, 15_000);
-        assert_eq!(after_skip, 15_000); // 沿用上拍，不因跳过累积
-        // 跳过后继续 NotOnline 仍按真实轮数爬坡（streak=2 → 30s）
-        assert_eq!(d.next_ms(CheckOutcome::NotOnline, 15_000), 30_000);
-    }
-
-    #[test]
-    fn 已登录档不被更大的用户配置拖慢() {
-        let mut d = DynamicInterval::default();
-        assert_eq!(d.next_ms(CheckOutcome::Online, 900_000), 60_000);
-        assert_eq!(d.next_ms(CheckOutcome::Online, 15_000), ONLINE_INTERVAL_MS);
     }
 }

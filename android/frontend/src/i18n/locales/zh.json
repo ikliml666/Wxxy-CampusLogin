@@ -465,6 +465,13 @@
     "running": "运行中",
     "stopped": "已停止",
     "checkInterval": "验证间隔",
+    "effectiveInterval": "实际间隔 {{seconds}} 秒",
+    "intervalReason": {
+      "base": "按设置间隔",
+      "successBackoff": "网络稳定，已自动延长",
+      "lightweight": "轻量化省电，已延长",
+      "skipped": "本拍跳过，沿用上一拍"
+    },
     "verificationSettings": "验证设置",
     "verificationSettingsDesc": "配置网络状态检测行为",
     "groupAutomation": "自动化",

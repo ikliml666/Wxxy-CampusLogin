@@ -26,6 +26,10 @@ export interface BackgroundStatus {
   campusWired?: ConnectionCampusStatus | null
   loginPreparationMode?: boolean
   interval?: number
+  /** 巡检实际生效间隔（毫秒）：安卓端恒等于设置值，契约为双端对齐而保留 */
+  effectiveInterval?: number
+  /** 实际间隔的来源：base | successBackoff | lightweight | skipped */
+  intervalReason?: string
   enabled?: boolean
 }
 

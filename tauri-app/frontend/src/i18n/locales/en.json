@@ -479,6 +479,13 @@
     "running": "Running",
     "stopped": "Stopped",
     "checkInterval": "Check Interval",
+    "effectiveInterval": "Effective {{seconds}}s",
+    "intervalReason": {
+      "base": "Using configured interval",
+      "successBackoff": "Network stable, interval lengthened",
+      "lightweight": "Lightweight mode, interval lengthened",
+      "skipped": "Skipped, keeping previous cadence"
+    },
     "adapterOnlineStatus": "Adapter Online Status",
     "verificationSettings": "Verification Settings",
     "verificationSettingsDesc": "Configure network status detection behavior",

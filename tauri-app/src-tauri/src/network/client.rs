@@ -79,8 +79,15 @@ fn build_client(timeout: std::time::Duration, local_addr: Option<IpAddr>, min_tl
         .default_headers(default_headers);
 
     if let Some(addr) = bypass_addr {
-        let proxy = reqwest::Proxy::all(format!("http://{addr}"))
+        #[allow(unused_mut)]
+        let mut proxy = reqwest::Proxy::all(format!("http://{addr}"))
             .map_err(|e| format!("旁路代理配置失败: {e}"))?;
+        // 旁路代理只接受本应用（本轮启动时随机生成的 token）发起的请求：
+        // 没有它，127.0.0.1 上的转发口就是本机任意进程可用的开放代理。
+        #[cfg(target_os = "android")]
+        if let Some(token) = crate::network::bound_socket::bypass_proxy_token() {
+            proxy = proxy.basic_auth("portal", token);
+        }
         builder = builder.proxy(proxy);
     } else {
         builder = builder.no_proxy();

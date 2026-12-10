@@ -243,9 +243,82 @@ pub fn vpn_active() -> bool {
     }
 }
 
+/// 旁路代理路由：监听地址 + 一次性鉴权 token。
+///
+/// token 只存在内存、随进程存活；代理只接受携带该 token 的请求，避免本机其他
+/// 进程把 127.0.0.1 上的转发口当成「从物理网卡出去」的开放代理用。
+#[cfg(target_os = "android")]
+type BypassRoute = (std::net::SocketAddr, String);
+
+/// 生成旁路代理 token（24 字节随机数的 hex）。随机源不可用时返回空串——
+/// 调用方据此拒绝启动代理：宁可退回直连，也不开一个无鉴权的本地代理。
+#[cfg(target_os = "android")]
+fn new_proxy_token() -> String {
+    let mut bytes = [0u8; 24];
+    if getrandom::fill(&mut bytes).is_err() {
+        return String::new();
+    }
+    hex::encode(bytes)
+}
+
+/// 代理期望的 Proxy-Authorization 头值（Basic portal:<token>，纯函数供单测）。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn expected_proxy_authorization(token: &str) -> String {
+    use base64::Engine as _;
+    let raw = format!("portal:{token}");
+    format!(
+        "Basic {}",
+        base64::engine::general_purpose::STANDARD.encode(raw)
+    )
+}
+
+/// 请求头块是否携带正确的代理凭据（纯函数，头名大小写不敏感，供单测）。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn proxy_authorized(head: &str, expected: &str) -> bool {
+    head.split("\r\n")
+        .filter_map(|line| line.split_once(':'))
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case("proxy-authorization"))
+        .map(|(_, value)| value.trim() == expected)
+        .unwrap_or(false)
+}
+
+/// 去掉转发头里的 Proxy-Authorization（纯函数）。
+///
+/// 该头只用于本机代理鉴权，绝不能透给上游站点；其余头原样保留。
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn strip_proxy_authorization(rest: &str) -> String {
+    let mut out = String::with_capacity(rest.len());
+    for line in rest.split("\r\n") {
+        if line.is_empty() {
+            continue;
+        }
+        let is_proxy_auth = line
+            .split_once(':')
+            .map(|(name, _)| name.trim().eq_ignore_ascii_case("proxy-authorization"))
+            .unwrap_or(false);
+        if is_proxy_auth {
+            continue;
+        }
+        out.push_str(line);
+        out.push_str("\r\n");
+    }
+    out
+}
+
 /// 取(或惰性启动)本地旁路代理地址;旁路不可用(无 VPN/能力被封堵/无物理网卡)返回 None。
 #[cfg(target_os = "android")]
 pub fn bypass_proxy_addr() -> Option<&'static std::net::SocketAddr> {
+    bypass_route().map(|(addr, _)| addr)
+}
+
+/// 旁路代理鉴权 token（与 [`bypass_proxy_addr`] 同生命周期；未启动时 None）。
+#[cfg(target_os = "android")]
+pub fn bypass_proxy_token() -> Option<&'static str> {
+    bypass_route().map(|(_, token)| token.as_str())
+}
+
+#[cfg(target_os = "android")]
+fn bypass_route() -> Option<&'static BypassRoute> {
     // 无 VPN 时系统默认路由就是 WiFi,直连即可:代理会把请求源变成 127.0.0.1,
     // reqwest 的 local_address 随之失效,"本机从哪张卡出去"的判据被抹掉。
     // 只有确实有 tun 接管时才值得多这一跳。
@@ -253,66 +326,105 @@ pub fn bypass_proxy_addr() -> Option<&'static std::net::SocketAddr> {
         return None;
     }
     use std::sync::OnceLock;
-    static ADDR: OnceLock<Option<std::net::SocketAddr>> = OnceLock::new();
-    ADDR.get_or_init(|| {
-        if bind_capability() != BindCapability::Supported {
-            eprintln!("[bind-dev] 能力不受支持,旁路代理不启动");
-            return None;
-        }
-        if physical_interface().is_none() {
-            eprintln!("[bind-dev] 无可用物理网卡,旁路代理不启动");
-            return None;
-        }
-        let listener = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
-        listener.set_nonblocking(true).ok()?;
-        let addr = listener.local_addr().ok()?;
-        tokio::spawn(async move {
-            let listener = match tokio::net::TcpListener::from_std(listener) {
-                Ok(l) => l,
-                Err(e) => {
-                    eprintln!("[bind-dev] 代理监听接管失败: {e}");
-                    return;
-                }
-            };
+    static ROUTE: OnceLock<Option<BypassRoute>> = OnceLock::new();
+    ROUTE
+        .get_or_init(|| {
+            if bind_capability() != BindCapability::Supported {
+                eprintln!("[bind-dev] 能力不受支持,旁路代理不启动");
+                return None;
+            }
+            if physical_interface().is_none() {
+                eprintln!("[bind-dev] 无可用物理网卡,旁路代理不启动");
+                return None;
+            }
+            let token = new_proxy_token();
+            if token.is_empty() {
+                eprintln!("[bind-dev] 随机源不可用,拒绝启动无鉴权的旁路代理");
+                return None;
+            }
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").ok()?;
+            listener.set_nonblocking(true).ok()?;
+            let addr = listener.local_addr().ok()?;
+            let expected = std::sync::Arc::new(expected_proxy_authorization(&token));
+            tokio::spawn(async move {
+                let listener = match tokio::net::TcpListener::from_std(listener) {
+                    Ok(l) => l,
+                    Err(e) => {
+                        eprintln!("[bind-dev] 代理监听接管失败: {e}");
+                        return;
+                    }
+                };
                 loop {
                     match listener.accept().await {
                         Ok((down, _)) => {
-                            tokio::spawn(proxy_one(down));
+                            tokio::spawn(proxy_one(down, expected.clone()));
                         }
                         Err(e) => eprintln!("[bind-dev] 代理 accept 失败: {e}"),
                     }
                 }
-        });
-        eprintln!("[bind-dev] 旁路代理已启动: {addr}");
-        Some(addr)
-    })
-    .as_ref()
+            });
+            eprintln!("[bind-dev] 旁路代理已启动: {addr}");
+            Some((addr, token))
+        })
+        .as_ref()
 }
 
-/// 代理单连接:读一个请求头块,旁路连接上游并重放,响应回写后关闭。
+/// 代理转发的响应上限：本应用的旁路请求都是 Portal/探测/自助服务的小响应，
+/// 16MB 足够；超过即截断，避免异常上游无限流式占用带宽。
 #[cfg(target_os = "android")]
-async fn proxy_one(mut down: tokio::net::TcpStream) {
-    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+const MAX_PROXY_RESPONSE_BYTES: u64 = 16 * 1024 * 1024;
 
-    // 1. 读请求头块(到 \r\n\r\n,上限 32KB)
+/// 读一个 HTTP 请求头块（到 \r\n\r\n，上限 32KB）。EOF/超限返回 None。
+#[cfg(target_os = "android")]
+async fn read_proxy_head(down: &mut tokio::net::TcpStream) -> Option<String> {
+    use tokio::io::AsyncReadExt;
     let mut head: Vec<u8> = Vec::with_capacity(1024);
     let mut chunk = [0u8; 512];
     loop {
         match down.read(&mut chunk).await {
-            Ok(0) => return,
+            Ok(0) => return None,
             Ok(n) => {
                 head.extend_from_slice(&chunk[..n]);
                 if head.ends_with(b"\r\n\r\n") {
-                    break;
+                    return Some(String::from_utf8_lossy(&head).into_owned());
                 }
                 if head.len() > 32 * 1024 {
-                    return;
+                    return None;
                 }
             }
-            Err(_) => return,
+            Err(_) => return None,
         }
     }
-    let head_str = String::from_utf8_lossy(&head).into_owned();
+}
+
+/// 代理单连接:校验鉴权 → 读请求头块 → 旁路连接上游并重放 → 响应回写后关闭。
+///
+/// 有界性：读头 1 秒、上游连接 10 秒、转发 120 秒、响应上限 16MB；任一环节超时
+/// 立即断开，避免慢连接长期占用任务与带宽。
+#[cfg(target_os = "android")]
+async fn proxy_one(mut down: tokio::net::TcpStream, expected: std::sync::Arc<String>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    // 1. 读请求头块(到 \r\n\r\n,上限 32KB,1s 总超时)
+    let head_str = match tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        read_proxy_head(&mut down),
+    )
+    .await
+    {
+        Ok(Some(head)) => head,
+        // 超时/对端不发送完整头:直接断开,不占任务
+        _ => return,
+    };
+
+    // 2. 鉴权:只接受本应用发起的请求(否则本机任意进程都能借道物理网卡出网)
+    if !proxy_authorized(&head_str, &expected) {
+        let _ = down
+            .write_all(b"HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm=\"campus\"\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+            .await;
+        return;
+    }
+
     let mut lines = head_str.split("\r\n");
     let req_line = lines.next().unwrap_or("");
     let mut parts = req_line.split_whitespace();
@@ -320,13 +432,13 @@ async fn proxy_one(mut down: tokio::net::TcpStream) {
     let abs_uri = parts.next().unwrap_or("");
     let version = parts.next().unwrap_or("HTTP/1.1");
 
-    // 2. 解析目标(http:// 明文;校园请求即此形态,https/CONNECT 不支持)
+    // 3. 解析目标(http:// 明文;校园请求即此形态,https/CONNECT 不支持)
     let Some((host, port, origin_form)) = parse_proxy_target(abs_uri) else {
         let _ = down.write_all(b"HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
         return;
     };
 
-    // 3. 旁路连接上游(connect 失败→502,由 reqwest 侧按失败处理,不回退原通道)
+    // 4. 旁路连接上游(connect 失败→502,由 reqwest 侧按失败处理,不回退原通道)
     let mut up = match tokio::time::timeout(
         std::time::Duration::from_secs(10),
         tcp_connect_bounded(&host, port, std::time::Duration::from_secs(10)),
@@ -340,10 +452,12 @@ async fn proxy_one(mut down: tokio::net::TcpStream) {
         }
     };
 
-    // 4. 改写请求行(absolute-form → origin-form)+ 原样透传其余头,追加 connection: close
+    // 5. 改写请求行(absolute-form → origin-form)+ 透传其余头;代理鉴权头只属于本机,
+    //    绝不透给上游站点
     let rest = head_str.split_once("\r\n").map(|(_, r)| r).unwrap_or("");
     let rest = rest.strip_suffix("\r\n\r\n").unwrap_or(rest);
-    let mut req: Vec<u8> = Vec::with_capacity(head.len() + 32);
+    let rest = strip_proxy_authorization(rest);
+    let mut req: Vec<u8> = Vec::with_capacity(rest.len() + 64);
     req.extend_from_slice(format!("{method} {origin_form} {version}\r\n").as_bytes());
     req.extend_from_slice(rest.as_bytes());
     req.extend_from_slice(b"connection: close\r\n\r\n");
@@ -351,8 +465,13 @@ async fn proxy_one(mut down: tokio::net::TcpStream) {
         return;
     }
 
-    // 5. 上游响应(带 connection: close,读到 EOF 即完整)原样回写
-    let _ = tokio::io::copy(&mut up, &mut down).await;
+    // 6. 上游响应(带 connection: close,读到 EOF 即完整)原样回写;总量与时长都有上界
+    let mut up = up.take(MAX_PROXY_RESPONSE_BYTES);
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(120),
+        tokio::io::copy(&mut up, &mut down),
+    )
+    .await;
     // drop 时两端自然关闭
 }
 
@@ -380,6 +499,50 @@ fn parse_proxy_target(abs_uri: &str) -> Option<(String, u16, String)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn 代理鉴权头名大小写不敏感且必须匹配() {
+        let expected = expected_proxy_authorization("abc123");
+        assert!(expected.starts_with("Basic "));
+        let head = format!(
+            "GET http://10.1.99.100/ HTTP/1.1\r\nProxy-Authorization: {expected}\r\n\r\n"
+        );
+        assert!(proxy_authorized(&head, &expected));
+        let head_lower = format!("GET / HTTP/1.1\r\nproxy-authorization: {expected}\r\n\r\n");
+        assert!(proxy_authorized(&head_lower, &expected), "头名大小写应不敏感");
+        assert!(
+            !proxy_authorized("GET / HTTP/1.1\r\n\r\n", &expected),
+            "缺失凭据必须拒绝"
+        );
+        assert!(
+            !proxy_authorized(&head, &expected_proxy_authorization("other")),
+            "错误 token 必须拒绝"
+        );
+    }
+
+    #[test]
+    fn 重复代理鉴权头不得凭第二个通过() {
+        let expected = expected_proxy_authorization("abc123");
+        let head = format!(
+            "GET / HTTP/1.1\r\nProxy-Authorization: Basic wrong\r\nProxy-Authorization: {expected}\r\n\r\n"
+        );
+        assert!(
+            !proxy_authorized(&head, &expected),
+            "重复头只认首个，避免歧义头放行"
+        );
+    }
+
+    #[test]
+    fn 转发头剔除代理凭据但保留其余头() {
+        let rest = "Host: 10.1.99.100\r\nProxy-Authorization: Basic eA==\r\nUser-Agent: test\r\n";
+        let out = strip_proxy_authorization(rest);
+        assert!(
+            !out.to_lowercase().contains("proxy-authorization"),
+            "代理凭据不得透给上游: {out}"
+        );
+        assert!(out.contains("Host: 10.1.99.100\r\n"));
+        assert!(out.contains("User-Agent: test\r\n"));
+    }
 
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
