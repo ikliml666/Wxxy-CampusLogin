@@ -32,8 +32,8 @@ fsoft_page: android_frontend_monitoring_network.md
 - `useMonitor`（`android/frontend/src/monitor/useMonitor.ts`）：管理后台检查（定时校园网/在线状态巡检）与延迟测试的启停，处理配置持久化、运行时权限请求与前后台状态同步。
 - `NetworkPanel`（`android/frontend/src/network/NetworkPanel.tsx`）：网络面板渲染层，承载**执行通道权限卡**、**WiFi 就寝守则**（断开/放行名单、准备/切换/恢复三节点时刻、弱信号阈值、试运行与立即执行调试）与**私人 DNS（DoT）**一键设置，是本模块 DNS 优化的唯一入口。
 - `AccessCard`（`android/frontend/src/network/AccessCard.tsx`）：面板顶部的**统一权限卡**，集中展示 Shizuku / root 执行通道状态与系统设置（`WRITE_SECURE_SETTINGS`）写入能力，并提供通道模式选择、Shizuku 授权、复制 adb 授权命令与一键刷新；就寝守则与私人 DNS 两张功能卡不再各自引导授权。
-- `BackgroundStatus`（`android/frontend/src/monitor/types.ts`）：后端 `status_value` 展平后的巡检状态快照类型，含 `coreAlive` / `notificationStale` 等存活判定字段（见「核心职责」第 4 节）。
-- `MonitorPanel` / `QualityPanel` / `StatusBar` / `NetworkQualityCapsule` / `LatencyTimeline` / `LatencyComponents`（`android/frontend/src/monitor/`）：监控与质量页的渲染层——巡检控制条（启停、间隔、立即检测、watcher 降级提示）、校园网校验与定时登录/注销设置、四类质量详情的横滑页、状态栏状态点与顶部延迟胶囊、分段延迟时间轴。本批改动只涉及展示层排版：辅助文字统一 11px、透明度叠加改用 `tertiary-foreground` 语义令牌、彩色文字浅色档加深一阶（见「核心职责」第 3 节）。
+- `BackgroundStatus`（`android/frontend/src/monitor/types.ts`）：后端 `status_value` 展平后的巡检状态快照类型，含 `coreAlive` / `notificationStale` 等存活判定字段与 `effectiveInterval` / `intervalReason` 生效间隔契约字段（见「核心职责」第 4 节）。
+- `MonitorPanel` / `QualityPanel` / `StatusBar` / `NetworkQualityCapsule` / `LatencyTimeline` / `LatencyComponents`（`android/frontend/src/monitor/`）：监控与质量页的渲染层——巡检控制条（启停、间隔、立即检测、watcher 降级提示、实际生效间隔提示）、校园网校验与定时登录/注销设置、四类质量详情的横滑页、状态栏状态点与顶部延迟胶囊、分段延迟时间轴。展示层排版约定：辅助文字统一 11px、透明度叠加改用 `tertiary-foreground` 语义令牌、彩色文字浅色档加深一阶（见「核心职责」第 3 节）。
 
 `useMonitor` 是「只持逻辑、不渲染 UI」的纯 Hook 层，上层组件（如 `SettingsPanel`、`MonitorPanel`）仅消费其返回值，保持组件薄、逻辑可测；`NetworkPanel` 的交互状态（就寝守则名单、DoT 状态、执行通道自检、系统设置写入权限）全部内聚在组件内，只经 `useConfigStore` 自订阅配置、经 `tauriApiWithRetry` 调后端，再把状态以 props 下发给纯展示的 `AccessCard`；`BackgroundStatus` 则由上述 Hook 与事件监听共同写入 `useAuthStore.bgStatus`。
 
@@ -197,9 +197,17 @@ DOT_PRESETS  = [ALI_DOT_HOST, 'dot.pub']  // 另一家为腾讯 DoT，主机名�
 **NetworkPanel 的展示层排版**：就寝守则与私人 DNS 卡片的辅助文字（准备节点关闭置灰、名单计数、「未保存 / 锁定」标记、调试结果行、私人 DNS 未授权短提示）统一提到 `text-[11px]`，透明度叠加改为语义令牌 `text-tertiary-foreground`，彩色文字改 `text-*-700 dark:text-*-400`（详见下方「核心职责」第 3 节的统一约定）。
 
 
-### 3. 监控与质量页展示层 — 排版与语义色统一
+### 3. 监控与质量页展示层 — 排版、语义色与生效间隔提示
 
-`android/frontend/src/monitor/` 下的 `MonitorPanel`、`QualityPanel`、`StatusBar`、`NetworkQualityCapsule`、`LatencyTimeline` 与 `LatencyComponents` 承担监控页与质量页的全部渲染：`MonitorPanel` 的巡检控制条（启停开关、间隔输入、立即检测、watcher 降级提示）与校园网校验/定时登录注销设置、`QualityPanel` 的四类质量详情横滑页与指标说明弹窗、`StatusBar` 的状态点与运营商徽标、`NetworkQualityCapsule` 的顶栏延迟胶囊与 hover 详情层、`LatencyTimeline` 的分段延迟时间轴。本批改动只落在展示层样式，不改变任何组件契约与数据流：
+`android/frontend/src/monitor/` 下的 `MonitorPanel`、`QualityPanel`、`StatusBar`、`NetworkQualityCapsule`、`LatencyTimeline` 与 `LatencyComponents` 承担监控页与质量页的全部渲染：`MonitorPanel` 的巡检控制条（启停开关、间隔输入、立即检测、watcher 降级提示、实际生效间隔提示）与校园网校验/定时登录注销设置、`QualityPanel` 的四类质量详情横滑页与指标说明弹窗、`StatusBar` 的状态点与运营商徽标、`NetworkQualityCapsule` 的顶栏延迟胶囊与 hover 详情层、`LatencyTimeline` 的分段延迟时间轴。
+
+**实际生效间隔提示（`MonitorPanel`）**——与桌面端同一契约，仅在「实际间隔 ≠ 设置间隔」时，在控制条卡片内（开关/按钮行下方、watcher 降级提示之上）多渲染一行小字（`Clock` 图标 + `monitor.effectiveInterval` + `monitor.intervalReason.<reason>`），避免无差异时的视觉噪音：
+
+- `effectiveIntervalSec` 由 `bgStatus.effectiveInterval ?? config.backgroundCheckInterval` 四舍五入到 0.1s；缺失时回落到设置值换算的 `intervalSec`。
+- 比较基准必须与后端同口径：`configuredIntervalMs = Math.max(5000, config.backgroundCheckInterval || 60000)`——安卓后端把间隔夹到 5s 下限，直接用设置值比较会在用户填 10s 以下时误判。
+- `intervalAdjusted` 只在 `bgStatus.isRunning` 且 `effectiveInterval` 为数字且与基准不等时成立；`intervalReason`（`base` / `successBackoff` / `lightweight` / `skipped`）缺省按 `base` 处理。安卓端当前恒等于设置值，因此这行提示在安卓上通常不出现，字段与渲染逻辑是为双端契约对齐而保留。
+
+此前的排版改动只落在展示层样式，不改变任何组件契约与数据流：
 
 - **辅助文字 11px 下限**：`text-[9px]` / `text-[10px]` 的注脚、徽章、副标题、时间轴图例、名单计数与空态说明统一提到 `text-[11px]`。
 - **透明度叠加改语义令牌**：`text-muted-foreground/40` ~ `/70`、`/80` 改为 `text-tertiary-foreground`（比 `muted-foreground` 弱一档但仍是实色，避免透明度把对比度压到不可读）——胶囊的副标题、延迟详情层标题、时间轴无数据态、质量详情空态图标、名单里的「未保存 / 锁定」标记均按此收敛。
@@ -207,7 +215,7 @@ DOT_PRESETS  = [ALI_DOT_HOST, 'dot.pub']  // 另一家为腾讯 DoT，主机名�
 
 ### 4. `BackgroundStatus` — 后台巡检状态契约
 
-`BackgroundStatus`（`android/frontend/src/monitor/types.ts`）是后端 `status_value` 展平后的只读快照类型，由 `useAuthStore.bgStatus` 承载，状态栏、顶栏与监控面板均按字段粒度订阅。除既有的 `isRunning` / `checkCount` / `serverAvailable` / `online` / `onlineOperator` / `currentSsid` / `onCampusNetwork` / `campusWifi` / `campusWired` 等字段外，本类型新增两个可选的**存活判定**字段：
+`BackgroundStatus`（`android/frontend/src/monitor/types.ts`）是后端 `status_value` 展平后的只读快照类型，由 `useAuthStore.bgStatus` 承载，状态栏、顶栏与监控面板均按字段粒度订阅。除既有的 `isRunning` / `checkCount` / `serverAvailable` / `online` / `onlineOperator` / `currentSsid` / `onCampusNetwork` / `campusWifi` / `campusWired` 等字段外，本类型含两个可选的**存活判定**字段：
 
 | 字段 | 类型 | 含义 |
 | --- | --- | --- |
@@ -215,6 +223,15 @@ DOT_PRESETS  = [ALI_DOT_HOST, 'dot.pub']  // 另一家为腾讯 DoT，主机名�
 | `notificationStale` | `boolean?` | 通知侧心跳是否已过期：通知与巡检两套心跳分开判定，避免「通知照常」被当成「巡检在跑」 |
 
 两者刻意不复用通知心跳：前台服务的常驻通知由系统侧持续刷新，通知活着并不代表 `:core` 巡检循环活着，混用会把「进程已死」误判成「一切正常」。
+
+另有两个**生效间隔契约**字段，为双端契约对齐而保留：
+
+| 字段 | 类型 | 含义 |
+| --- | --- | --- |
+| `effectiveInterval` | `number?` | 巡检实际生效间隔（毫秒）。安卓端恒等于设置值，字段保留只为与桌面端契约一致 |
+| `intervalReason` | `string?` | 实际间隔的来源：`base` / `successBackoff` / `lightweight` / `skipped`（安卓端恒为 `base`） |
+
+`MonitorPanel` 用这两个字段决定是否提示「实际生效间隔」：仅当 `bgStatus.isRunning`、`effectiveInterval` 为数字且与按 5s 下限夹过的设置值不等时才渲染提示行，`intervalReason` 缺省按 `base` 处理（见「核心职责」第 3 节）。
 
 写入路径在 `android/frontend/src/hooks/useEventListeners.ts::applyBackgroundStatus`：`background-check-result` 事件到达后先以 `{...prev, ...data}` 整体合并，再对 `isRunning` / `checkCount` / `serverAvailable` / `online` 逐字段做 `??` 回退到旧值（增量推送可能缺字段），新增的存活字段随展开运算符一并落入 `bgStatus`；合并结果与旧值 `JSON.stringify` 相同时直接返回旧引用（15s 对账反复送同一份快照，不换引用即不触发按引用订阅的重渲染）；仅当事件同时带 `online` 与 `message` 时，才经 `setStatusStable` 顺带把状态点文案同步进 `status`（`text` / `state` 未变则不换对象）。同一函数也服务于页面可见时的 `getBackgroundStatus` 对账通道（立即一次 + 每 15s 一次），因此事件丢失或 WebView 被冻结后回前台，快照同样能被补齐。
 

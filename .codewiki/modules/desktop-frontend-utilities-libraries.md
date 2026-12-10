@@ -118,6 +118,7 @@ source_files:
   - tauri-app/frontend/src/lib/shared-primitives.test.ts
   - tauri-app/frontend/src/settings/defaults.contract.test.ts
   - tauri-app/frontend/src/hooks/useThemeStore.test.ts
+  - tauri-app/frontend/src/monitor/MonitorPanel.effectiveInterval.test.tsx
 tags: []
 generated_by: fsoft-native
 fsoft_page: desktop_frontend_utilities_libraries.md
@@ -136,7 +137,9 @@ fsoft_page: desktop_frontend_utilities_libraries.md
 6. **样式基座**：`tailwind.config.js` 的语义色令牌（含 `tertiary-foreground`）与系统字体优先的字族栈
 7. **主题模式解析与持久化**：`useThemeStore` 中 `light` / `dark` / `system` 三档的存储键协作、系统外观解析与首帧同步
 
-`src/lib/` 部分是该模块的零状态核心：不依赖任何 zustand store、不感知 Tauri 后端命令，只被 [hooks](desktop-frontend-hooks.md)、[monitor](desktop-frontend-monitoring.md)、[shared_ui_components](desktop-frontend-shared-ui-components.md) 等上层模块消费。样式基座（`tailwind.config.js`）与主题模式基座（`useThemeStore` 的 `ThemeMode` 解析/持久化、`main.tsx::initTheme` 的首帧落定）虽不属于 `src/lib/`，但同为无业务语义、被全体上层模块消费的底层设施，故一并收录在本页。
+此外，本模块还收录 `monitor/types.ts::BackgroundStatus` 与 `monitor/MonitorPanel.tsx` 中「巡检间隔如实呈现」的展示口径（详见下文专节）。
+
+`src/lib/` 部分是该模块的零状态核心：不依赖任何 zustand store、不感知 Tauri 后端命令，只被 [hooks](desktop-frontend-hooks.md)、[monitor](desktop-frontend-monitoring.md)、[shared_ui_components](desktop-frontend-shared-ui-components.md) 等上层模块消费。样式基座（`tailwind.config.js`）与主题模式基座（`useThemeStore` 的 `ThemeMode` 解析/持久化、`main.tsx::initTheme` 的首帧落定）虽不属于 `src/lib/`，但同为无业务语义、被全体上层模块消费的底层设施，故一并收录在本页。`monitor/MonitorPanel.tsx` 与 `monitor/types.ts::BackgroundStatus` 同样收录在本页，用于说明「巡检实际生效间隔」的展示口径。
 
 ---
 
@@ -165,11 +168,18 @@ flowchart TB
         ENTRY_T["main.tsx::initTheme<br/>首帧明暗落定"]
     end
 
+    subgraph MONVIEW["监控展示口径（同属本模块）"]
+        direction TB
+        MP["monitor/MonitorPanel.tsx<br/>实际生效间隔展示"]
+        BST["monitor/types.ts::BackgroundStatus<br/>effectiveInterval / intervalReason"]
+    end
+
     EASE --> ANIM
     SPRING --> LENS
     LENS --> GLASS
     VENDOR --> GLASS
     TMODE --> ENTRY_T
+    BST --> MP
 
     HOOKS["desktop_frontend_hooks<br/>useHeartbeat / useBreatheAnimation 等"]
     MON["desktop_frontend_monitoring<br/>useMonitor / StatusBar"]
@@ -187,6 +197,7 @@ flowchart TB
     LIVE --> HOOKS
     LENS --> UI
     GLASS --> UI
+    MP --> MON
 ```
 
 ---
@@ -423,7 +434,7 @@ flowchart TB
 
 ### 六、样式基座（tailwind.config.js）
 
-`tauri-app/frontend/tailwind.config.js` 定义全局语义色令牌与字族栈，是本模块里唯一非 `src/lib/` 的成员，但同样是「零业务状态、被所有上层模块消费」的底层基座。
+`tauri-app/frontend/tailwind.config.js` 定义全局语义色令牌与字族栈，属于本模块中非 `src/lib/` 的成员之一，但同样是「零业务状态、被所有上层模块消费」的底层基座。
 
 **`tertiary-foreground` 语义层**（`colors.tertiary.foreground = hsl(var(--tertiary-foreground))`）：HIG 的 tertiary label 语义——比 `secondary`（`muted-foreground`）弱一档，但仍是实色、对比度仍达 4.5:1。源码注释明确了动机：文字层级改由语义令牌表达，**不再靠 `text-*/50` 的透明度叠加制造**，因为透明度会把文字一路压到 2.4:1。存量组件里大量 `text-muted-foreground/50`、`/60`、`/70` 之类的写法已按此统一改为 `text-tertiary-foreground`（见 [desktop_frontend_network_management](desktop-frontend-network-management.md)、[desktop_frontend_monitoring](desktop-frontend-monitoring.md)、[desktop_frontend_auth](desktop-frontend-auth.md) 等消费方）。
 
@@ -475,6 +486,23 @@ flowchart TB
 
 ---
 
+### 八、巡检间隔的展示口径（monitor/MonitorPanel.tsx / monitor/types.ts::BackgroundStatus）
+
+本模块收录的 `tauri-app/frontend/src/monitor/MonitorPanel.tsx` 与 `monitor/types.ts` 里的 `BackgroundStatus` 共同承担「巡检节奏如实呈现」的职责。后端会因成功退避与轻量化而改变真实巡检节奏，只显示设置值会让用户设 60s、实际却按 120s/300s 运行时完全无从解释，因此状态结构新增两个可选字段：
+
+| 字段 | 类型 | 语义 |
+|------|------|------|
+| `effectiveInterval` | `number?`（毫秒） | 巡检实际生效间隔：含成功退避与轻量化；未运行时缺省或等于设置值 |
+| `intervalReason` | `string?` | 实际间隔的来源：`base` / `successBackoff` / `lightweight` / `skipped` |
+
+`MonitorPanel` 的展示规则：
+
+- 仅当巡检正在运行（`isRunning`）、`effectiveInterval` 为数字且与设置值不一致时，才在控制条下方追加一行「实际 N 秒 · <来源>」；未运行或两者相同时保持只显示设置值，不制造信息噪音。
+- 比较基准必须与后端同口径：后端会把间隔夹到 `[10s, 1h]`，故面板以 `Math.max(10000, backgroundCheckInterval || 60000)` 作为对照值；否则用户填 5s 时会出现「实际 10 秒 · 按设置间隔」这种自相矛盾的组合。
+- 秒数按 `Math.round(ms / 100) / 10` 保留一位小数；`intervalReason` 缺省按 `base` 处理，来源文案取 i18n 键 `monitor.intervalReason.<reason>`。
+
+---
+
 ## 依赖与被依赖关系
 
 ### 内部依赖（本模块文件之间）
@@ -487,6 +515,7 @@ flowchart TB
 | `latency.ts` | `@/monitor`（类型）+ `@/network/constants`（`QUALITY_CONFIG`） | 跨模块类型引用 |
 | `useThemeStore` | `utils.ts::safeStorage` | 主题模式与玻璃档位的本地持久化 |
 | `main.tsx::initTheme` | `useThemeStore`（`isLightMode`） | 首帧明暗直接取 store 的初始状态，不再自写判据 |
+| `monitor/MonitorPanel.tsx` | `monitor/types.ts::BackgroundStatus` | 读取 `effectiveInterval` / `intervalReason`，与实际设置值对比后决定是否展示「实际生效间隔」 |
 
 ### 外部依赖（npm）
 
