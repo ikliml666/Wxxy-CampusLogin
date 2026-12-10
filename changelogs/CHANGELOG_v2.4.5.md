@@ -1,3 +1,21 @@
+### 引导卡堆改为「等大卡 + 等步长」几何，层次改由 CSS 按层号连续压暗（双端）（2026-12-10，分支 feat/onboarding-deck-stack）
+
+**为什么**：桌面向导在 2026-11 扩到 5 步（新增「选择网卡」），但卡堆层位姿仍是硬编码的 4 档 `STACK_LAYERS`，取层时写 `STACK_LAYERS[Math.min(pos, 3)]`——第 4、5 张卡拿到完全相同的 `y=-30 / scale=0.97`，两层完全重合，用户实际只看到 4 层卡堆。同时 scale 递减（1.05→0.99→0.98→0.97）让首层比其他层多露约 6% 的边，与「露出等高卡边」的目标相反。桌面 5 步、安卓 4 步，两端的层次档位也各写一套。
+
+**改动**：
+
+- **层位姿**（两端 `*/frontend/src/settings/OnboardingWizard.tsx`）：改为按 `STEP_COUNT` 生成的等步长数组——`STACK_STEP_Y = 10`，`y = (STEP_COUNT-1)*10/2 - i*10`，卡尺寸统一（transform 的 scale 恒 1）。层数随步骤数自适应，不再需要手工维护档位。
+- **容器高度**：`卡高 × 1.05 + 64` → `卡高 + (STEP_COUNT-1)*10 + 64`，不再为已被去掉的 1.05 缩放预留溢出空间。
+- **层次**（两端 `*/frontend/src/index.css`）：`.onboarding-deck-card--behind::before` 从三档固定值改为按真实层号连续压暗——亮色 `rgba(15,23,42, calc(0.03 + var(--deck-depth,1) * 0.025))`、深色 `rgba(0,0,0, calc(0.12 + var(--deck-depth,1) * 0.08))`；组件把真实层号写进 `--deck-depth`（`data-depth` 同步改为真实层号）。任意层数都有明度台阶，不再靠 scale 表达前后。
+- 保留既有「卡高只增不减（取历史最大值）」的测量策略与入场/出场动画时序，未改。
+
+**验证**：
+
+- 新增几何用例 `tauri-app/frontend/src/settings/OnboardingWizard.deckStack.test.tsx`（2 例）：5 张卡的 y 互不相同且等于 `[-20,-10,0,10,20]`、`data-depth` 覆盖 0..4、容器高度含 `40px`（4×10）。
+- **先红后绿**：把 y 公式临时改成 4 档（`Math.min(i,3)`）→ 1 failed（y 出现重复）；还原 → 2 passed。
+- 桌面 `npx vitest run`：**28 files / 192 passed**（本次新增 2 例）；双端 `npx tsc --noEmit --incremental` exit 0；双端 `npx vite build` 通过（安卓仅既有的大 chunk 提示）。
+- 未做：真机/浏览器逐屏视觉确认（明度台阶的具体观感需要肉眼定，几何与层数已被用例钉住）。
+
 ### 检测间隔改为「成功才省电、失败立即重试」+ 面板显示实际生效间隔；补 WebVPN/CAS 请求超时与安卓旁路代理鉴权（2026-12-10，分支 feat/monitor-interval-hardening）
 
 **为什么**：用户实测「检测间隔设 60s，实际却是 120s」。根因是 `monitor/dynamic_interval.rs` 把**失败**当作退避对象：未登录从基础间隔起 ×2 指数退避，设置值只是起点；同时面板只显示设置值，真实节奏完全不可见。方向本身是反的——失败意味着刚刚掉线，正是最需要尽快确认恢复的时刻；要省电应该省在「一直很健康」上。

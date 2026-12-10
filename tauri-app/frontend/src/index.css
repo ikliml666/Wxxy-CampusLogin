@@ -615,25 +615,18 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
   }
 
-  /* 叠层的层次靠明度，不靠阴影（HIG color.md「Primary / Secondary / Tertiary 表达层级」、
+  /* 叠层的层次靠明度，不靠缩放与阴影（HIG color.md「Primary / Secondary / Tertiary 表达层级」、
      dark-mode.md「base 更暗使背景层后退，elevated 更亮使前景层前进」）。
-     后卡按所在层级依次压暗一档：露出的卡边是白→浅灰→灰的台阶，几张卡不再糊成同一片白；
+     按真实层号连续压暗：0.03 + depth × 0.025，任意步数自适应——旧实现写死 3 档，
+     5 步时第 4、5 层落在同一档，看不出前后。
      用半透明覆盖而不是写死色值，任何主题的 --card 都自动跟着走。 */
   .onboarding-deck-card--behind::before {
     content: '';
     position: absolute;
     inset: 0;
     border-radius: inherit;
-    background: rgba(15, 23, 42, 0.03);
+    background: rgba(15, 23, 42, calc(0.03 + var(--deck-depth, 1) * 0.025));
     pointer-events: none;
-  }
-
-  .onboarding-deck-card--behind[data-depth='2']::before {
-    background: rgba(15, 23, 42, 0.055);
-  }
-
-  .onboarding-deck-card--behind[data-depth='3']::before {
-    background: rgba(15, 23, 42, 0.08);
   }
 
   .onboarding-deck-card::after {
@@ -660,15 +653,7 @@
 
   /* 深色下卡面本身就是 13% 明度，压暗要更重才有台阶；越往后越接近窗口底色，即「后退」 */
   .dark .onboarding-deck-card--behind::before {
-    background: rgba(0, 0, 0, 0.12);
-  }
-
-  .dark .onboarding-deck-card--behind[data-depth='2']::before {
-    background: rgba(0, 0, 0, 0.2);
-  }
-
-  .dark .onboarding-deck-card--behind[data-depth='3']::before {
-    background: rgba(0, 0, 0, 0.28);
+    background: rgba(0, 0, 0, calc(0.12 + var(--deck-depth, 1) * 0.08));
   }
 
   .dark .onboarding-deck-card::after {
