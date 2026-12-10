@@ -42,16 +42,16 @@ interface OnboardingWizardProps {
 const STEP_TITLE_KEYS = ['onboarding.welcome', 'onboarding.accountInfo', 'onboarding.bindOperatorTitle', 'onboarding.setupComplete'] as const
 const STEP_COUNT = STEP_TITLE_KEYS.length
 
-// 卡片堆层位姿：当前卡最大且最靠下（scale 1.05 / +15px），越往后的卡上移并轻微缩小，
-// 第 4 层起共用最深一档。缩放只留 1%~3%——队尾卡与顶卡近乎同宽，
-// 露出来的是顶部等宽的一条卡边（配上圆角），而不是一圈忽宽忽窄的白边。
+// 卡片堆层位姿：卡与卡尺寸完全相同，只沿纵向等步长上移——露出量处处一致，
+// 且层数随 STEP_COUNT 自适应（旧实现把 4 档位姿写死，缩放递减还会让首层比其他层
+// 多露约 6% 的边，与"等宽卡边"的目标相反）。
+// 层次改由 CSS 按真实层号连续压暗（--deck-depth），不再依赖 scale。
 // 所有卡以容器中心对齐，故 transform 统一是 translate(-50%, calc(-50% + y))。
-const STACK_LAYERS = [
-  { y: 15, scale: 1.05, z: 10 },
-  { y: 0, scale: 0.99, z: 9 },
-  { y: -15, scale: 0.98, z: 8 },
-  { y: -30, scale: 0.97, z: 7 },
-] as const
+const STACK_STEP_Y = 10
+const STACK_LAYERS = Array.from({ length: STEP_COUNT }, (_, i) => ({
+  y: ((STEP_COUNT - 1) * STACK_STEP_Y) / 2 - i * STACK_STEP_Y,
+  z: 10 - i,
+}))
 // 出场：先竖直飞起并微旋（swap 的 50% 帧），260ms 后清标记并切步，
 // 同一批次里它的层位变成队尾档，transition 让它从上方平滑落回队尾
 const EXIT_UP_MS = 240
@@ -64,7 +64,7 @@ const deckTransform = (y: number, scale: number) =>
   `translate(-50%, calc(-50% + ${y}px)) scale(${scale})`
 const EXIT_UP_TRANSFORM = `translate(-50%, calc(-50% + ${STACK_LAYERS[0].y - 250}px)) scale(0.85) rotate(-5deg)`
 // 前进后新顶卡的入场起点：从下方略小处浮起，再过渡到 pos0 的大卡位置
-const ENTER_FROM_TRANSFORM = `translate(-50%, calc(-50% + ${STACK_LAYERS[0].y + 70}px)) scale(${STACK_LAYERS[0].scale * 0.97})`
+const ENTER_FROM_TRANSFORM = `translate(-50%, calc(-50% + ${STACK_LAYERS[0].y + 70}px)) scale(0.97)`
 // 入场过渡比出场多一段透明度渐变
 const STACK_TRANSITION_WITH_FADE = `${STACK_TRANSITION}, opacity .3s ease`
 
@@ -234,16 +234,16 @@ export function OnboardingWizard({ open, onClose, onUpdateConfig, onLogin, isLog
               <span className="sr-only">{t('common.close')}</span>
             </DialogPrimitive.Close>
         {/* 卡片堆：卡片以容器中心对齐（left/top 50% + translate(-50%,-50%)），
-            层位只改 y 与 scale，故始终围绕同一中心向上收叠 */}
+            层位只改 y，故始终围绕同一中心向上等距收叠 */}
         <div
           className="relative w-full"
           style={{ height: deckCardHeight
-            ? deckCardHeight * 1.05 + 64
-            : 'calc(min(664px, calc(100vh - 120px)) * 1.05 + 64px)' }}
+            ? deckCardHeight + (STEP_COUNT - 1) * STACK_STEP_Y + 64
+            : `calc(min(664px, calc(100vh - 120px)) + ${(STEP_COUNT - 1) * STACK_STEP_Y}px + 64px)` }}
         >
           {Array.from({ length: STEP_COUNT }, (_, i) => {
             const pos = (i - step + STEP_COUNT) % STEP_COUNT
-            const layer = STACK_LAYERS[Math.min(pos, STACK_LAYERS.length - 1)]
+            const layer = STACK_LAYERS[pos]
             const isTop = pos === 0
             const isExiting = exitingStep === i
             const isEntering = enteringStep === i
@@ -255,8 +255,8 @@ export function OnboardingWizard({ open, onClose, onUpdateConfig, onLogin, isLog
               <div
                 key={i}
                 aria-hidden={!isTop}
-                // 层位序号（0 为顶卡）：CSS 按它给被盖住的卡分级压暗，层次靠明度而不是阴影
-                data-depth={Math.min(pos, 3)}
+                // 层位序号（0 为顶卡）：CSS 按它给被盖住的卡连续压暗，层次靠明度而不是阴影
+                data-depth={pos}
                 // 被盖住的卡仍在 DOM 里，仅靠 pointer-events-none 挡不住 Tab 聚焦，
                 // inert 才是「整棵子树不可交互/不可聚焦」的正确语义
                 inert={!isTop || isExiting}
@@ -274,16 +274,18 @@ export function OnboardingWizard({ open, onClose, onUpdateConfig, onLogin, isLog
                   // 背景与圆角走内联：全局 `.bg-card` 规则带 !important，会把圆角压回 16px
                   background: 'hsl(var(--card))',
                   borderRadius: '2rem',
-                  // 统一取各步内容最大值；队尾卡同高，缩放后从顶卡四周露出等宽的边
+                  // 统一取各步内容最大值；队尾卡同高，等步长上移后从顶卡顶部露出等高的卡边
                   height: deckCardHeight || CARD_HEIGHT_FALLBACK,
                   transform: isExiting
                     ? EXIT_UP_TRANSFORM
-                    : isEntering ? ENTER_FROM_TRANSFORM : deckTransform(layer.y, layer.scale),
+                    : isEntering ? ENTER_FROM_TRANSFORM : deckTransform(layer.y, 1),
                   opacity: isEntering ? 0.55 : 1,
                   transformOrigin: 'center center',
                   zIndex: isExiting ? 11 : layer.z,
                   transition: STACK_TRANSITION_WITH_FADE,
-                }}
+                  // 真实层号交给 CSS 连续压暗：任意步数自适应，替代旧的三档 data-depth
+                  '--deck-depth': pos,
+                } as React.CSSProperties}
               >
                 <div
                   className="flex min-h-0 flex-1 flex-col"
